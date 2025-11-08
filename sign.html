@@ -63,7 +63,7 @@ document.getElementById('doneBtn').addEventListener('click', async () => {
   // Token aus URL holen
   const token = window.location.pathname.split('/').pop();
   try {
-    const resp = await fetch(`http://localhost:3000/api/sign/${token}`, {
+    const resp = await fetch(`https://signer-j6o7.onrender.com/api/sign/${token}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ imageBase64: dataUrl })
