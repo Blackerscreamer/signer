@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Krasses Signaturformular</title>
+<script src="https://cdn.jsdelivr.net/npm/qrcode/build/qrcode.min.js"></script>
+
+<style>
+body{font-family:Arial,sans-serif;max-width:800px;margin:30px auto;padding:0 16px}
+label{display:block;margin-top:10px}
+input{padding:8px;width:100%;box-sizing:border-box}
+button{margin-top:12px;padding:10px 16px}
+.disabled{opacity:0.5}
+</style>
+</head>
+<body>
+<h1>Krasses Signaturformular</h1>
+<div>
+  <label>Name<input id="name" /></label>
+  <label>Alter<input id="age" type="number" /></label>
+  <label>Mail<input id="email" type="email" /></label>
+  <label>Tel<input id="tel" type="tel" /></label>
+
+  <button id="requestSignature">Unterschrift anfrage</button>
+  <p id="status"></p>
+  <div id="qrCode" style="margin-top:20px;"></div>
+  <button id="sendForm" disabled class="disabled">Formular senden (PDF herunterladen)</button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode/build/qrcode.min.js"></script>
+<script>
+const requestBtn = document.getElementById('requestSignature');
+const sendBtn = document.getElementById('sendForm');
+const statusP = document.getElementById('status');
+const qrDiv = document.getElementById('qrCode');
+
+let currentToken = null;
+
+requestBtn.addEventListener('click', async () => {
+  const name = document.getElementById('name').value;
+  const age = document.getElementById('age').value;
+  const email = document.getElementById('email').value;
+  const tel = document.getElementById('tel').value;
+  if (!email) { alert('Bitte Mail angeben'); return; }
+
+  requestBtn.disabled = true;
+  requestBtn.textContent = 'Sende...';
+
+  // Anfrage an den Server
+  const resp = await fetch('http://localhost:3000/api/request-signature', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({ name, age, email, tel })
+  });
+
+  const data = await resp.json();
+  if (!data.ok) {
+    alert('Fehler: ' + (data.error || JSON.stringify(data)));
+    requestBtn.disabled = false;
+    requestBtn.textContent = 'Unterschrift anfrage an meine mail senden';
+    return;
+  }
+
+  currentToken = data.token;
+
+  // Link anzeigen
+  statusP.innerHTML = `Signatur-Link: <a href="${data.link}" target="_blank">${data.link}</a>`;
+  if (data.previewUrl) {
+    statusP.innerHTML += `<br>Mail-Vorschau: <a href="${data.previewUrl}" target="_blank">${data.previewUrl}</a>`;
+  }
+
+  // QR-Code generieren
+  qrDiv.innerHTML = '';
+  QRCode.toCanvas(data.link, { width: 180 }, function (err, canvas) {
+    if (err) console.error(err);
+    qrDiv.appendChild(canvas);
+  });
+
+  requestBtn.textContent = 'Anfrage gesendet — warte auf Signatur...';
+
+  // SSE aufbauen
+  const es = new EventSource(`http://localhost:3000/api/subscribe/${currentToken}`);
+  es.addEventListener('signed', e => {
+    console.log('signed event', e.data);
+    statusP.textContent = 'Signatur erfolgreich';
+    sendBtn.disabled = false;
+    sendBtn.classList.remove('disabled');
+    es.close();
+  });
+  es.onerror = (err) => console.warn('SSE error', err);
+});
+
+sendBtn.addEventListener('click', async () => {
+  if (!currentToken) return alert('Keine Signatur vorhanden');
+
+  const sigResp = await fetch(`http://localhost:3000/api/signature/${currentToken}`);
+  if (!sigResp.ok) return alert('Signatur nicht gefunden');
+
+  const blob = await sigResp.blob();
+  const reader = new FileReader();
+  reader.onload = function() {
+    const sigDataUrl = this.result;
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({unit:'px', format:'a4'});
+    doc.setFontSize(18);
+    doc.text('Signiertes Formular', 40, 60);
+    doc.setFontSize(12);
+    doc.text(`Name: ${document.getElementById('name').value}`, 40, 100);
+    doc.text(`Alter: ${document.getElementById('age').value}`, 40, 120);
+    doc.text(`Mail: ${document.getElementById('email').value}`, 40, 140);
+    doc.text(`Tel: ${document.getElementById('tel').value}`, 40, 160);
+
+    // Signaturbild einfügen
+    const imgProps = doc.getImageProperties(sigDataUrl);
+    const imgWidth = 200;
+    const imgHeight = (imgProps.height * imgWidth) / imgProps.width;
+    doc.addImage(sigDataUrl, 'PNG', 40, 200, imgWidth, imgHeight);
+
+    doc.save('formular_signiert.pdf');
+  };
+  reader.readAsDataURL(blob);
+});
+
+</script>
+</body>
+</html>
