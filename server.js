@@ -1,10 +1,11 @@
-const express = require('express');
-const crypto = require('crypto');
-const bodyParser = require('body-parser');
-const cors = require('cors');
-import multer from "multer";
-import cloudinary from "cloudinary";
-import stream from "stream";
+const express = require("express");
+const crypto = require("crypto");
+const bodyParser = require("body-parser");
+const cors = require("cors");
+const multer = require("multer");
+const cloudinary = require("cloudinary");
+const stream = require("stream");
+
 
 const app = express();
 const upload = multer({ storage: multer.memoryStorage() });
