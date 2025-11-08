@@ -9,7 +9,7 @@ app.use(bodyParser.json({ limit: '10mb' }));
 app.use(express.static('public'));
 
 const PORT = 3000;
-const BASE_URL = `http://localhost:${PORT}`;
+const BASE_URL = `https://signer-j6o7.onrender.com`;
 
 const store = {
   tokens: new Map(),
