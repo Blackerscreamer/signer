@@ -69,7 +69,7 @@ app.get('/auth/form/signature/:token', (req, res) => {
   }
 
   // Liefere die Signatur-Seite aus dem public-Ordner
-  res.sendFile(path.join(__dirname, 'public', 'sign.html'));
+  res.sendFile(path.join(__dirname, 'sign.html'));
 });
 
 
