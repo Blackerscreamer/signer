@@ -2,8 +2,12 @@ const express = require('express');
 const crypto = require('crypto');
 const bodyParser = require('body-parser');
 const cors = require('cors');
+import multer from "multer";
+import cloudinary from "cloudinary";
+import stream from "stream";
 
 const app = express();
+const upload = multer({ storage: multer.memoryStorage() });
 app.use(cors());
 app.use(bodyParser.json({ limit: '10mb' }));
 app.use(express.static('public'));
@@ -105,6 +109,41 @@ app.post('/api/sign/:token', (req, res) => {
 
   res.json({ ok: true });
 });
+
+cloudinary.config({
+  cloud_name: "dr3jl8twj",
+  api_key: "951714535196224",
+  api_secret: "D5ixTGxIvpW3GmVdSfu9PH-eJRM",
+});
+// Endpoint zum Empfangen der PDF und Upload zu Cloudinary
+app.post("/pdf/sign/upload", upload.single("file"), async (req, res) => {
+  try {
+    if (!req.file) return res.status(400).json({ error: "Keine Datei erhalten" });
+
+    const bufferStream = new stream.PassThrough();
+    bufferStream.end(req.file.buffer);
+
+    const uploadStream = cloudinary.v2.uploader.upload_stream(
+      { resource_type: "auto", folder: "signed_pdfs" },
+      (error, result) => {
+        if (error) {
+          console.error("Cloudinary-Error:", error);
+          return res.status(500).json({ error: "Upload zu Cloudinary fehlgeschlagen" });
+        }
+        // Gib die sichere URL zurück
+        res.json({ url: result.secure_url, public_id: result.public_id });
+      }
+    );
+
+    // Datei streamen
+    bufferStream.pipe(uploadStream);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Serverfehler" });
+  }
+});
+
+
 
 
 app.listen(PORT, () => console.log(`Server läuft auf http://localhost:${PORT}`));
