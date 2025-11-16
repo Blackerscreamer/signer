@@ -130,22 +130,25 @@ app.get("/download-proxy/:folder/:publicId", async (req, res) => {
   const ext = req.query.ext || "pdf";
 
   try {
-    // Abruf über Cloudinary API
-    const result = await cloudinary.api.resource(`${folder}/${publicId}`, { resource_type: "raw" });
-    const fileUrl = result.secure_url;
+    // Erzeuge die Cloudinary URL direkt (öffentlich)
+    const fileUrl = `https://res.cloudinary.com/dr3jl8twj/raw/upload/f_auto/${folder}/${publicId}`;
 
     const fetch = (await import("node-fetch")).default;
-    const fileResp = await fetch(fileUrl);
-    const buffer = await fileResp.arrayBuffer();
+    const response = await fetch(fileUrl);
+    if (!response.ok) throw new Error("Fehler beim Abruf der Datei");
 
-    res.setHeader("Content-Type", "application/pdf");
+    const arrayBuffer = await response.arrayBuffer();
+    const buffer = Buffer.from(arrayBuffer);
+
+    res.setHeader("Content-Type", "application/pdf"); // oder application/octet-stream
     res.setHeader("Content-Disposition", `attachment; filename="${publicId}.${ext}"`);
-    res.send(Buffer.from(buffer));
+    res.send(buffer);
   } catch (err) {
     console.error(err);
     res.status(500).send("Download fehlgeschlagen");
   }
 });
+
 
 
 
