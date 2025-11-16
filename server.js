@@ -86,7 +86,7 @@ app.get("/api/subscribe/:token", (req, res) => {
 app.get("/auth/form/signature/:token", (req, res) => {
   const token = req.params.token;
   if (!store.tokens.has(token)) return res.status(404).send("Token nicht gefunden");
-  res.sendFile(path.join(__dirname, "public", "sign.html"));
+  res.sendFile(path.join(__dirname, "sign.html"));
 });
 
 // Signatur abrufen (als Bild)
