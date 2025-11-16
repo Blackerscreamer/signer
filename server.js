@@ -116,6 +116,8 @@ cloudinary.config({
   api_key: "951714535196224",
   api_secret: "D5ixTGxIvpW3GmVdSfu9PH-eJRM",
 });
+const folderName = "signed_pdfs"; // 🔹 der Ordner, in dem die PDFs liegen
+
 // Endpoint zum Empfangen der PDF und Upload zu Cloudinary
 app.post("/pdf/sign/upload", upload.single("file"), async (req, res) => {
   try {
