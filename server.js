@@ -3,7 +3,7 @@ const crypto = require("crypto");
 const bodyParser = require("body-parser");
 const cors = require("cors");
 const multer = require("multer");
-const cloudinary = require("cloudinary");
+const cloudinary = require("cloudinary").v2;
 const stream = require("stream");
 
 
