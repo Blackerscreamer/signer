@@ -27,9 +27,9 @@ function generateToken() {
 
 // Link generieren und zurückgeben (keine Mail)
 app.post('/api/request-signature', (req, res) => {
-  const { name, age, email, tel } = req.body;
+  const { name, firstname, email} = req.body;
   const token = generateToken();
-  store.tokens.set(token, { formData: { name, age, email, tel }, signatureBase64: null, signed: false });
+  store.tokens.set(token, { formData: { name, firstname, email }, signatureBase64: null, signed: false });
   const link = `${BASE_URL}/auth/form/signature/${token}`;
   res.json({ ok: true, token, link });
 });
