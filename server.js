@@ -145,6 +145,29 @@ app.post("/pdf/sign/upload", upload.single("file"), async (req, res) => {
 });
 
 
+app.get("/api/files", async (req, res) => {
+  try {
+    const result = await cloudinary.search
+      .expression(`folder:${folderName}/*`)
+      .sort_by("public_id", "asc")
+      .max_results(100)
+      .execute({ resource_type: "raw" });
+
+    const files = result.resources.map(file => ({
+      public_id: file.public_id,
+      format: file.format,
+      // 🔹 temporäre URL (gültig 1 Stunde)
+      url: cloudinary.utils.private_download_url(file.public_id, file.format, { attachment: true, expire_at: Math.floor(Date.now()/1000) + 3600 }),
+      filename: file.filename
+    }));
+
+    res.json({ success: true, files });
+  } catch (err) {
+    console.error("Cloudinary Fehler:", err);
+    res.status(500).json({ success: false, message: "Fehler beim Abrufen der Dateien" });
+  }
+});
+
 
 
 app.listen(PORT, () => console.log(`Server läuft auf http://localhost:${PORT}`));
