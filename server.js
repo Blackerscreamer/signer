@@ -1,3 +1,6 @@
+// server.js (CommonJS)
+// Install: npm i express cors body-parser multer cloudinary
+
 const express = require("express");
 const crypto = require("crypto");
 const bodyParser = require("body-parser");
@@ -5,42 +8,60 @@ const cors = require("cors");
 const multer = require("multer");
 const cloudinary = require("cloudinary").v2;
 const stream = require("stream");
-
+const path = require("path");
 
 const app = express();
 const upload = multer({ storage: multer.memoryStorage() });
+
 app.use(cors());
-app.use(bodyParser.json({ limit: '10mb' }));
-app.use(express.static('public'));
+app.use(bodyParser.json({ limit: "10mb" }));
+app.use(express.static("public"));
 
-const PORT = 3000;
-const BASE_URL = `https://signer-j6o7.onrender.com`;
+const PORT = process.env.PORT || 3000;
+const BASE_URL = process.env.BASE_URL || "https://signer-j6o7.onrender.com";
 
+// ===== In-Memory-Store für Tokens / SSE (für das Signatur-Flow) =====
 const store = {
   tokens: new Map(),
-  sseClients: new Map()
+  sseClients: new Map(),
 };
 
 function generateToken() {
-  return crypto.randomBytes(16).toString('hex');
+  return crypto.randomBytes(16).toString("hex");
 }
 
+// ===== Cloudinary-Konfiguration (direkt im Code) =====
+cloudinary.config({
+  cloud_name: "dr3jl8twj",
+  api_key: "951714535196224",
+  api_secret: "D5ixTGxIvpW3GmVdSfu9PH-eJRM",
+});
+
+// Ordnername
+const folderName = "signed_pdfs";
+
+// ===== Routes für Signatur-Flow (wie in deinem Beispiel) =====
+
 // Link generieren und zurückgeben (keine Mail)
-app.post('/api/request-signature', (req, res) => {
-  const { name, firstname, email} = req.body;
+app.post("/api/request-signature", (req, res) => {
+  const { name, firstname, email } = req.body;
   const token = generateToken();
-  store.tokens.set(token, { formData: { name, firstname, email }, signatureBase64: null, signed: false });
+  store.tokens.set(token, {
+    formData: { name, firstname, email },
+    signatureBase64: null,
+    signed: false,
+  });
   const link = `${BASE_URL}/auth/form/signature/${token}`;
   res.json({ ok: true, token, link });
 });
 
 // SSE für Signatur-Wartefunktion
-app.get('/api/subscribe/:token', (req, res) => {
+app.get("/api/subscribe/:token", (req, res) => {
   const token = req.params.token;
   res.set({
-    'Content-Type': 'text/event-stream',
-    'Cache-Control': 'no-cache',
-    Connection: 'keep-alive'
+    "Content-Type": "text/event-stream",
+    "Cache-Control": "no-cache",
+    Connection: "keep-alive",
   });
   res.flushHeaders();
 
@@ -53,7 +74,7 @@ app.get('/api/subscribe/:token', (req, res) => {
     res.write(`event: signed\ndata: ${JSON.stringify({ signed: true })}\n\n`);
   }
 
-  req.on('close', () => {
+  req.on("close", () => {
     const list = store.sseClients.get(token) || [];
     const idx = list.indexOf(res);
     if (idx !== -1) list.splice(idx, 1);
@@ -61,42 +82,32 @@ app.get('/api/subscribe/:token', (req, res) => {
   });
 });
 
-// Signatur empfangen
-const path = require('path');
-
-// Route für Signatur-Seite
-app.get('/auth/form/signature/:token', (req, res) => {
+// Route für Signatur-Seite (liefert public/sign.html)
+app.get("/auth/form/signature/:token", (req, res) => {
   const token = req.params.token;
-
-  // Optional: prüfen, ob Token existiert
-  if (!store.tokens.has(token)) {
-    return res.status(404).send('Token nicht gefunden');
-  }
-
-  // Liefere die Signatur-Seite aus dem public-Ordner
-  res.sendFile(path.join(__dirname, 'sign.html'));
+  if (!store.tokens.has(token)) return res.status(404).send("Token nicht gefunden");
+  res.sendFile(path.join(__dirname, "public", "sign.html"));
 });
 
-
-// Signatur abrufen
-app.get('/api/signature/:token', (req, res) => {
+// Signatur abrufen (als Bild)
+app.get("/api/signature/:token", (req, res) => {
   const token = req.params.token;
   const entry = store.tokens.get(token);
-  if (!entry || !entry.signatureBase64) return res.status(404).send('Not found');
+  if (!entry || !entry.signatureBase64) return res.status(404).send("Not found");
   const matches = entry.signatureBase64.match(/^data:(image\/png|image\/jpeg);base64,(.+)$/);
-  if (!matches) return res.status(400).send('Bad data');
-  res.setHeader('Content-Type', matches[1]);
-  res.send(Buffer.from(matches[2], 'base64'));
+  if (!matches) return res.status(400).send("Bad data");
+  res.setHeader("Content-Type", matches[1]);
+  res.send(Buffer.from(matches[2], "base64"));
 });
 
 // Signatur empfangen (POST)
-app.post('/api/sign/:token', (req, res) => {
+app.post("/api/sign/:token", (req, res) => {
   const token = req.params.token;
   const entry = store.tokens.get(token);
-  if (!entry) return res.status(404).json({ error: 'Token not found' });
+  if (!entry) return res.status(404).json({ error: "Token not found" });
 
   const { imageBase64 } = req.body;
-  if (!imageBase64) return res.status(400).json({ error: 'imageBase64 required' });
+  if (!imageBase64) return res.status(400).json({ error: "imageBase64 required" });
 
   entry.signatureBase64 = imageBase64;
   entry.signed = true;
@@ -104,21 +115,17 @@ app.post('/api/sign/:token', (req, res) => {
 
   // SSE an alle Clients senden
   const clients = store.sseClients.get(token) || [];
-  clients.forEach(r => {
-    try { r.write(`event: signed\ndata: ${JSON.stringify({ signed: true })}\n\n`); } catch(e){}
+  clients.forEach((r) => {
+    try {
+      r.write(`event: signed\ndata: ${JSON.stringify({ signed: true })}\n\n`);
+    } catch (e) {}
   });
 
   res.json({ ok: true });
 });
 
-cloudinary.config({
-  cloud_name: "dr3jl8twj",
-  api_key: "951714535196224",
-  api_secret: "D5ixTGxIvpW3GmVdSfu9PH-eJRM",
-});
-const folderName = "signed_pdfs"; // 🔹 der Ordner, in dem die PDFs liegen
-
-// Endpoint zum Empfangen der PDF und Upload zu Cloudinary
+// ===== Upload-Endpoint: PDF empfangen und zu Cloudinary hochladen =====
+// Wir speichern PDFs als "raw" und als "authenticated" (damit private_download_url funktioniert)
 app.post("/pdf/sign/upload", upload.single("file"), async (req, res) => {
   try {
     if (!req.file) return res.status(400).json({ error: "Keine Datei erhalten" });
@@ -126,47 +133,66 @@ app.post("/pdf/sign/upload", upload.single("file"), async (req, res) => {
     const bufferStream = new stream.PassThrough();
     bufferStream.end(req.file.buffer);
 
-const uploadStream = cloudinary.v2.uploader.upload_stream(
-  { resource_type: "raw", folder: "signed_pdfs" }, // 🔹 hier raw setzen
-  (error, result) => {
-    if (error) return res.status(500).json({ error: "Upload zu Cloudinary fehlgeschlagen" });
-    res.json({ url: result.secure_url, public_id: result.public_id });
-  }
-);
+    const uploadStream = cloudinary.uploader.upload_stream(
+      { resource_type: "raw", folder: folderName, type: "authenticated" },
+      (error, result) => {
+        if (error) {
+          console.error("Cloudinary-Error (upload):", error);
+          return res.status(500).json({ error: "Upload zu Cloudinary fehlgeschlagen", details: error });
+        }
+        // Gib public_id und info zurück (secure_url ist für authenticated evtl. nicht erreichbar)
+        res.json({ url: result.secure_url || null, public_id: result.public_id, result });
+      }
+    );
 
-
-    // Datei streamen
     bufferStream.pipe(uploadStream);
   } catch (err) {
-    console.error(err);
+    console.error("Server-Error (upload):", err);
     res.status(500).json({ error: "Serverfehler" });
   }
 });
 
-
+// ===== Files-Endpoint: listet PDFs aus signed_pdfs und erstellt temporäre Download-Links =====
 app.get("/api/files", async (req, res) => {
   try {
-const result = await cloudinary.search
-  .expression(`folder:${folderName}/*`)
-  .sort_by("public_id", "asc")
-  .max_results(100)
-  .execute({ resource_type: "raw" }); // 🔹 raw statt default
+    // Wir listen resources vom Typ 'authenticated' und resource_type 'raw'
+    const result = await cloudinary.api.resources({
+      type: "authenticated", // weil wir oben als 'authenticated' hochladen
+      prefix: folderName + "/",
+      resource_type: "raw",
+      max_results: 100,
+    });
 
-    const files = result.resources.map(file => ({
-      public_id: file.public_id,
-      format: file.format,
-      // 🔹 temporäre URL (gültig 1 Stunde)
-      url: cloudinary.utils.private_download_url(file.public_id, file.format, { attachment: true, expire_at: Math.floor(Date.now()/1000) + 3600 }),
-      filename: file.filename
-    }));
+    const files = (result.resources || []).map((file) => {
+      const publicId = file.public_id;
+      const format = file.format || "pdf";
+      // private_download_url (gültig 1 Stunde)
+      const url = cloudinary.utils.private_download_url(publicId, format, {
+        attachment: true,
+        expire_at: Math.floor(Date.now() / 1000) + 3600,
+      });
+      // freundlicher Dateiname
+      const filename = (publicId.split("/").pop() || publicId) + (format ? "." + format : "");
+      return {
+        public_id: publicId,
+        format,
+        url,
+        filename,
+      };
+    });
 
-    res.json({ success: true, files });
+    return res.json({ success: true, files });
   } catch (err) {
-    console.error("Cloudinary Fehler:", err);
-    res.status(500).json({ success: false, message: "Fehler beim Abrufen der Dateien" });
+    console.error("Cloudinary Fehler (list):", err);
+    return res.status(500).json({ success: false, message: "Fehler beim Abrufen der Dateien", details: err.message });
   }
 });
 
+// Fallback root
+app.get("/", (req, res) => {
+  res.send("Signer server is running.");
+});
 
-
+// Start
 app.listen(PORT, () => console.log(`Server läuft auf http://localhost:${PORT}`));
+
