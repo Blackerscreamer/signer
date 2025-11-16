@@ -126,17 +126,14 @@ app.post("/pdf/sign/upload", upload.single("file"), async (req, res) => {
     const bufferStream = new stream.PassThrough();
     bufferStream.end(req.file.buffer);
 
-    const uploadStream = cloudinary.v2.uploader.upload_stream(
-      { resource_type: "auto", folder: "signed_pdfs" },
-      (error, result) => {
-        if (error) {
-          console.error("Cloudinary-Error:", error);
-          return res.status(500).json({ error: "Upload zu Cloudinary fehlgeschlagen" });
-        }
-        // Gib die sichere URL zurück
-        res.json({ url: result.secure_url, public_id: result.public_id });
-      }
-    );
+const uploadStream = cloudinary.v2.uploader.upload_stream(
+  { resource_type: "raw", folder: "signed_pdfs" }, // 🔹 hier raw setzen
+  (error, result) => {
+    if (error) return res.status(500).json({ error: "Upload zu Cloudinary fehlgeschlagen" });
+    res.json({ url: result.secure_url, public_id: result.public_id });
+  }
+);
+
 
     // Datei streamen
     bufferStream.pipe(uploadStream);
@@ -149,11 +146,11 @@ app.post("/pdf/sign/upload", upload.single("file"), async (req, res) => {
 
 app.get("/api/files", async (req, res) => {
   try {
-    const result = await cloudinary.search
-      .expression(`folder:${folderName}/*`)
-      .sort_by("public_id", "asc")
-      .max_results(100)
-      .execute({ resource_type: "raw" });
+const result = await cloudinary.search
+  .expression(`folder:${folderName}/*`)
+  .sort_by("public_id", "asc")
+  .max_results(100)
+  .execute({ resource_type: "raw" }); // 🔹 raw statt default
 
     const files = result.resources.map(file => ({
       public_id: file.public_id,
