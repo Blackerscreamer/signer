@@ -124,6 +124,28 @@ app.post("/api/sign/:token", (req, res) => {
   res.json({ ok: true });
 });
 
+app.get("/download-proxy/:publicId", async (req, res) => {
+  const { publicId } = req.params;
+  const ext = req.query.ext || "pdf";
+
+  try {
+    const result = await cloudinary.api.resource(publicId, { resource_type: "raw" });
+    const fileUrl = result.secure_url;
+
+    const fetch = (await import("node-fetch")).default;
+    const fileResp = await fetch(fileUrl);
+    const buffer = await fileResp.arrayBuffer();
+
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `attachment; filename="${publicId}.${ext}"`);
+    res.send(Buffer.from(buffer));
+  } catch (err) {
+    console.error(err);
+    res.status(500).send("Download fehlgeschlagen");
+  }
+});
+
+
 // ===== Upload-Endpoint: PDF empfangen und zu Cloudinary hochladen =====
 // Wir speichern PDFs als "raw" und als "authenticated" (damit private_download_url funktioniert)
 app.post("/pdf/sign/upload", upload.single("file"), async (req, res) => {
