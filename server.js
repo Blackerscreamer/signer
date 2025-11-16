@@ -127,66 +127,47 @@ app.post("/api/sign/:token", (req, res) => {
 // ===== Upload-Endpoint: PDF empfangen und zu Cloudinary hochladen =====
 // Wir speichern PDFs als "raw" und als "authenticated" (damit private_download_url funktioniert)
 app.post("/pdf/sign/upload", upload.single("file"), async (req, res) => {
-  try {
-    if (!req.file) return res.status(400).json({ error: "Keine Datei erhalten" });
+  if (!req.file) return res.status(400).json({ error: "Keine Datei erhalten" });
 
-    const bufferStream = new stream.PassThrough();
-    bufferStream.end(req.file.buffer);
+  const bufferStream = new stream.PassThrough();
+  bufferStream.end(req.file.buffer);
 
-    const uploadStream = cloudinary.uploader.upload_stream(
-      { resource_type: "raw", folder: folderName, type: "authenticated" },
-      (error, result) => {
-        if (error) {
-          console.error("Cloudinary-Error (upload):", error);
-          return res.status(500).json({ error: "Upload zu Cloudinary fehlgeschlagen", details: error });
-        }
-        // Gib public_id und info zurück (secure_url ist für authenticated evtl. nicht erreichbar)
-        res.json({ url: result.secure_url || null, public_id: result.public_id, result });
-      }
-    );
+  const uploadStream = cloudinary.uploader.upload_stream(
+    { resource_type: "raw", folder: "signed_pdfs" },
+    (error, result) => {
+      if (error) return res.status(500).json({ error: "Upload zu Cloudinary fehlgeschlagen" });
+      // 🔹 direkt die sichere URL zurückgeben, funktioniert sofort
+      res.json({ url: result.secure_url, public_id: result.public_id });
+    }
+  );
 
-    bufferStream.pipe(uploadStream);
-  } catch (err) {
-    console.error("Server-Error (upload):", err);
-    res.status(500).json({ error: "Serverfehler" });
-  }
+  bufferStream.pipe(uploadStream);
 });
+
 
 // ===== Files-Endpoint: listet PDFs aus signed_pdfs und erstellt temporäre Download-Links =====
 app.get("/api/files", async (req, res) => {
   try {
-    // Wir listen resources vom Typ 'authenticated' und resource_type 'raw'
-    const result = await cloudinary.api.resources({
-      type: "authenticated", // weil wir oben als 'authenticated' hochladen
-      prefix: folderName + "/",
-      resource_type: "raw",
-      max_results: 100,
-    });
+    const result = await cloudinary.search
+      .expression(`folder:signed_pdfs/*`)
+      .sort_by("public_id", "asc")
+      .max_results(100)
+      .execute({ resource_type: "raw" });
 
-    const files = (result.resources || []).map((file) => {
-      const publicId = file.public_id;
-      const format = file.format || "pdf";
-      // private_download_url (gültig 1 Stunde)
-      const url = cloudinary.utils.private_download_url(publicId, format, {
-        attachment: true,
-        expire_at: Math.floor(Date.now() / 1000) + 3600,
-      });
-      // freundlicher Dateiname
-      const filename = (publicId.split("/").pop() || publicId) + (format ? "." + format : "");
-      return {
-        public_id: publicId,
-        format,
-        url,
-        filename,
-      };
-    });
+    const files = result.resources.map(file => ({
+      public_id: file.public_id,
+      format: file.format,
+      url: file.secure_url,  // 🔹 direkt verwenden
+      filename: file.filename
+    }));
 
-    return res.json({ success: true, files });
+    res.json({ success: true, files });
   } catch (err) {
-    console.error("Cloudinary Fehler (list):", err);
-    return res.status(500).json({ success: false, message: "Fehler beim Abrufen der Dateien", details: err.message });
+    console.error("Cloudinary Fehler:", err);
+    res.status(500).json({ success: false, message: "Fehler beim Abrufen der Dateien" });
   }
 });
+
 
 // Fallback root
 app.get("/", (req, res) => {
