@@ -127,22 +127,32 @@ app.post("/api/sign/:token", (req, res) => {
 // ===== Upload-Endpoint: PDF empfangen und zu Cloudinary hochladen =====
 // Wir speichern PDFs als "raw" und als "authenticated" (damit private_download_url funktioniert)
 app.post("/pdf/sign/upload", upload.single("file"), async (req, res) => {
-  if (!req.file) return res.status(400).json({ error: "Keine Datei erhalten" });
+  try {
+    if (!req.file) return res.status(400).json({ error: "Keine Datei erhalten" });
 
-  const bufferStream = new stream.PassThrough();
-  bufferStream.end(req.file.buffer);
+    const { firstname, lastname } = req.body; // vom Frontend senden
 
-  const uploadStream = cloudinary.uploader.upload_stream(
-    { resource_type: "raw", folder: "signed_pdfs" },
-    (error, result) => {
-      if (error) return res.status(500).json({ error: "Upload zu Cloudinary fehlgeschlagen" });
-      // 🔹 direkt die sichere URL zurückgeben, funktioniert sofort
-      res.json({ url: result.secure_url, public_id: result.public_id });
-    }
-  );
+    // Generiere einen sauberen public_id
+    const publicId = `${firstname.toLowerCase()}_${lastname.toLowerCase()}`;
 
-  bufferStream.pipe(uploadStream);
+    const bufferStream = new stream.PassThrough();
+    bufferStream.end(req.file.buffer);
+
+    const uploadStream = cloudinary.uploader.upload_stream(
+      { resource_type: "raw", folder: "signed_pdfs", public_id: publicId },
+      (error, result) => {
+        if (error) return res.status(500).json({ error: "Upload zu Cloudinary fehlgeschlagen" });
+        res.json({ url: result.secure_url, public_id: result.public_id });
+      }
+    );
+
+    bufferStream.pipe(uploadStream);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Serverfehler" });
+  }
 });
+
 
 
 // ===== Files-Endpoint: listet PDFs aus signed_pdfs und erstellt temporäre Download-Links =====
