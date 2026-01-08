@@ -170,7 +170,7 @@ app.post("/pdf/sign/upload", upload.single("file"), async (req, res) => {
       { resource_type: "raw", folder: "signed_pdfs", public_id: publicId },
       (error, result) => {
         if (error) return res.status(500).json({ error: "Upload zu Cloudinary fehlgeschlagen" });
-        res.json({ url: result.secure_url, public_id: result.public_id });
+        res.json({ success: true, resp: `ERFOLGREICH AUF DATENBANK UNTER ${result.public_id} GESPEICHTERT.` });
       }
     );
 
