@@ -4,6 +4,7 @@
 const express = require("express");
 const crypto = require("crypto");
 const bodyParser = require("body-parser");
+const nodemailer = require("nodemailer");
 const cors = require("cors");
 const multer = require("multer");
 const cloudinary = require("cloudinary").v2;
@@ -25,6 +26,15 @@ const store = {
   tokens: new Map(),
   sseClients: new Map(),
 };
+
+const mailer = nodemailer.createTransport({
+  service: "gmail",
+  auth: {
+    user: "api.ferienspass@gmail.com",
+    pass: "oaialxkthwllqxvz",
+  },
+});
+
 
 function generateToken() {
   return crypto.randomBytes(16).toString("hex");
@@ -166,13 +176,39 @@ app.post("/pdf/sign/upload", upload.single("file"), async (req, res) => {
     const bufferStream = new stream.PassThrough();
     bufferStream.end(req.file.buffer);
 
-    const uploadStream = cloudinary.uploader.upload_stream(
-      { resource_type: "raw", folder: "signed_pdfs", public_id: publicId },
-      (error, result) => {
-        if (error) return res.status(500).json({ error: "Upload zu Cloudinary fehlgeschlagen" });
-        res.json({ success: true, resp: `ERFOLGREICH AUF DATENBANK UNTER ${result.public_id} GESPEICHTERT.` });
-      }
-    );
+const uploadStream = cloudinary.uploader.upload_stream(
+  { resource_type: "raw", folder: "signed_pdfs", public_id: publicId },
+  async (error, result) => {
+    if (error) {
+      return res.status(500).json({ error: "Upload zu Cloudinary fehlgeschlagen" });
+    }
+
+    try {
+      await mailer.sendMail({
+        from: "api.ferienspass@gmail.com",
+        to: "christian.janus@allianz.de",
+        subject: `Anmeldung Ferienspass von ${firstname} ${lastname}`,
+        text: `Eine neue Anmeldung wurde hochgeladen und kann hier oder auf dem Admin-Server geöffnet werden. Name: ${firstname} ${lastname}`,
+        attachments: [
+          {
+            filename: `${publicId}.pdf`,
+            content: req.file.buffer,
+            contentType: "application/pdf",
+          },
+        ],
+      });
+    } catch (mailErr) {
+      console.error("Mail-Fehler:", mailErr);
+      return res.status(500).json({ error: "PDF gespeichert, aber Mail fehlgeschlagen" });
+    }
+
+    res.json({
+      success: true,
+      resp: `PDF gespeichert UND per Mail versendet (${result.public_id})`,
+    });
+  }
+);
+
 
     bufferStream.pipe(uploadStream);
   } catch (err) {
