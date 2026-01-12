@@ -27,13 +27,18 @@ const store = {
   sseClients: new Map(),
 };
 
+});
 const mailer = nodemailer.createTransport({
-  service: "gmail",
+  host: "smtp.gmail.com",
+  port: 465,
+  secure: true, // 🔑 wichtig
   auth: {
     user: "api.ferienspass@gmail.com",
     pass: "oaialxkthwllqxvz",
   },
+  connectionTimeout: 20_000,
 });
+
 
 
 function generateToken() {
