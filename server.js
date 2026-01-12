@@ -27,7 +27,6 @@ const store = {
   sseClients: new Map(),
 };
 
-});
 const mailer = nodemailer.createTransport({
   host: "smtp.gmail.com",
   port: 465,
