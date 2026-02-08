@@ -19,7 +19,7 @@ app.use(bodyParser.json({ limit: "10mb" }));
 app.use(express.static("public"));
 
 const PORT = process.env.PORT || 3000;
-const BASE_URL = process.env.BASE_URL || "https://signer-j6o7.onrender.com";
+const BASE_URL = process.env.BASE_URL || "https://api.duerenerferienspass.de";
 
 // ===== In-Memory-Store für Tokens / SSE (für das Signatur-Flow) =====
 const store = {
