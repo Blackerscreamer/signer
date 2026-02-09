@@ -187,28 +187,9 @@ const uploadStream = cloudinary.uploader.upload_stream(
       return res.status(500).json({ error: "Upload zu Cloudinary fehlgeschlagen" });
     }
 
-    try {
-      await mailer.sendMail({
-        from: "api.ferienspass@gmail.com",
-        to: "christian.janus@allianz.de",
-        subject: `Anmeldung Ferienspass von ${firstname} ${lastname}`,
-        text: `Eine neue Anmeldung wurde hochgeladen und kann hier oder auf dem Admin-Server geöffnet werden. Name: ${firstname} ${lastname}`,
-        attachments: [
-          {
-            filename: `${publicId}.pdf`,
-            content: req.file.buffer,
-            contentType: "application/pdf",
-          },
-        ],
-      });
-    } catch (mailErr) {
-      console.error("Mail-Fehler:", mailErr);
-      return res.status(500).json({ error: "PDF gespeichert, aber Mail fehlgeschlagen" });
-    }
-
     res.json({
       success: true,
-      resp: `PDF gespeichert UND per Mail versendet (${result.public_id})`,
+      resp: `Neuanmeldungs PDF erfolgreich auf Server gespeichert`,
     });
   }
 );
@@ -240,29 +221,9 @@ const uploadStream = cloudinary.uploader.upload_stream(
     if (error) {
       return res.status(500).json({ error: "Upload zu Cloudinary fehlgeschlagen" });
     }
-
-    try {
-      await mailer.sendMail({
-        from: "api.ferienspass@gmail.com",
-        to: "christian.janus@allianz.de",
-        subject: `Anmeldung Ferienspass von ${firstname} ${lastname}`,
-        text: `Eine neue Anmeldung wurde hochgeladen und kann hier oder auf dem Admin-Server geöffnet werden. Name: ${firstname} ${lastname}`,
-        attachments: [
-          {
-            filename: `${publicId}.pdf`,
-            content: req.file.buffer,
-            contentType: "application/pdf",
-          },
-        ],
-      });
-    } catch (mailErr) {
-      console.error("Mail-Fehler:", mailErr);
-      return res.status(500).json({ error: "PDF gespeichert, aber Mail fehlgeschlagen" });
-    }
-
     res.json({
       success: true,
-      resp: `PDF gespeichert UND per Mail versendet (${result.public_id})`,
+      resp: `Vater-Kind-Zelten Anmeldungs PDF auf Server gespeichert`,
     });
   }
 );
