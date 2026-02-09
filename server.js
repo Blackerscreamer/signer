@@ -168,7 +168,7 @@ app.get("/download-proxy/:folder/:publicId", async (req, res) => {
 
 // ===== Upload-Endpoint: PDF empfangen und zu Cloudinary hochladen =====
 // Wir speichern PDFs als "raw" und als "authenticated" (damit private_download_url funktioniert)
-app.post("/pdf/sign/upload", upload.single("file"), async (req, res) => {
+app.post("/pdf/new/sign/upload", upload.single("file"), async (req, res) => {
   try {
     if (!req.file) return res.status(400).json({ error: "Keine Datei erhalten" });
 
@@ -182,6 +182,60 @@ app.post("/pdf/sign/upload", upload.single("file"), async (req, res) => {
 
 const uploadStream = cloudinary.uploader.upload_stream(
   { resource_type: "raw", folder: "signed_pdfs", public_id: publicId },
+  async (error, result) => {
+    if (error) {
+      return res.status(500).json({ error: "Upload zu Cloudinary fehlgeschlagen" });
+    }
+
+    try {
+      await mailer.sendMail({
+        from: "api.ferienspass@gmail.com",
+        to: "christian.janus@allianz.de",
+        subject: `Anmeldung Ferienspass von ${firstname} ${lastname}`,
+        text: `Eine neue Anmeldung wurde hochgeladen und kann hier oder auf dem Admin-Server geöffnet werden. Name: ${firstname} ${lastname}`,
+        attachments: [
+          {
+            filename: `${publicId}.pdf`,
+            content: req.file.buffer,
+            contentType: "application/pdf",
+          },
+        ],
+      });
+    } catch (mailErr) {
+      console.error("Mail-Fehler:", mailErr);
+      return res.status(500).json({ error: "PDF gespeichert, aber Mail fehlgeschlagen" });
+    }
+
+    res.json({
+      success: true,
+      resp: `PDF gespeichert UND per Mail versendet (${result.public_id})`,
+    });
+  }
+);
+
+
+    bufferStream.pipe(uploadStream);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Serverfehler" });
+  }
+});
+
+
+app.post("/pdf/alr/sign/upload", upload.single("file"), async (req, res) => {
+  try {
+    if (!req.file) return res.status(400).json({ error: "Keine Datei erhalten" });
+
+    const { firstname, lastname } = req.body; // vom Frontend senden
+
+    // Generiere einen sauberen public_id
+    const publicId = `${firstname.toLowerCase()}_${lastname.toLowerCase()}`;
+
+    const bufferStream = new stream.PassThrough();
+    bufferStream.end(req.file.buffer);
+
+const uploadStream = cloudinary.uploader.upload_stream(
+  { resource_type: "raw", folder: "signed_pdfs_alr", public_id: publicId },
   async (error, result) => {
     if (error) {
       return res.status(500).json({ error: "Upload zu Cloudinary fehlgeschlagen" });
