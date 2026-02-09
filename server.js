@@ -239,10 +239,32 @@ const uploadStream = cloudinary.uploader.upload_stream(
 
 
 // ===== Files-Endpoint: listet PDFs aus signed_pdfs und erstellt temporäre Download-Links =====
-app.get("/api/files", async (req, res) => {
+app.get("/api/files/new", async (req, res) => {
   try {
     const result = await cloudinary.search
       .expression(`folder:signed_pdfs/*`)
+      .sort_by("public_id", "asc")
+      .max_results(100)
+      .execute({ resource_type: "raw" });
+
+    const files = result.resources.map(file => ({
+      public_id: file.public_id,
+      format: file.format,
+      url: file.secure_url,  // 🔹 direkt verwenden
+      filename: file.filename
+    }));
+
+    res.json({ success: true, files });
+  } catch (err) {
+    console.error("Cloudinary Fehler:", err);
+    res.status(500).json({ success: false, message: "Fehler beim Abrufen der Dateien" });
+  }
+});
+
+app.get("/api/files/alr", async (req, res) => {
+  try {
+    const result = await cloudinary.search
+      .expression(`folder:signed_pdfs_alr/*`)
       .sort_by("public_id", "asc")
       .max_results(100)
       .execute({ resource_type: "raw" });
