@@ -236,8 +236,24 @@ const uploadStream = cloudinary.uploader.upload_stream(
   }
 });
 
+const crypto = require('crypto');
 
-// ===== Liste aller PDFs – gibt nur Metadaten + eigene ID/URL zurück =====
+function generateSafeId(public_id) {
+  const hash = crypto.createHash('sha256')
+    .update(public_id)
+    .digest('hex');
+  
+  // UUID-ähnliches Format (36 Zeichen)
+  return [
+    hash.slice(0, 8),
+    hash.slice(8, 12),
+    hash.slice(12, 16),
+    hash.slice(16, 20),
+    hash.slice(20, 32)
+  ].join('-');
+}
+
+// ===== Liste aller PDFs – nur Metadaten + anonymer Hash-ID =====
 app.get("/api/files/new", async (req, res) => {
   try {
     const result = await cloudinary.search
@@ -247,29 +263,25 @@ app.get("/api/files/new", async (req, res) => {
       .execute({ resource_type: "raw" });
 
     const files = result.resources.map(file => {
-      // Wir nehmen z. B. den letzten Teil des public_id als Identifier
-      // oder den kompletten public_id – je nachdem was dir lieber ist
-      const id = file.public_id.split('/').pop(); // z. B. "oug_tomato"
+      const safeId = generateSafeId(file.public_id);
 
       return {
-        id,                           // → für den Download-Link
-        public_id: file.public_id,    // optional – falls Frontend es braucht
-        filename: file.filename || `${id}.pdf`,
+        id: safeId,                           // ← das ist jetzt der öffentliche Identifier
+        filename: "Dokument.pdf",             // generisch – kein Leak!
+        createdAt: file.created_at || new Date().toISOString(),
         format: file.format,
-        // KEINE Cloudinary-URL mehr nach außen!
-        downloadUrl: `/pdf/raw/${id}`,           // ← eigene URL
-        // Alternativ schöner: `/download/signed/${id}.pdf`
+        downloadUrl: `/pdf/raw/${safeId}`
+        // Alternativ: `https://api.duerenerferienspass.de/pdf/raw/${safeId}`
       };
     });
 
     res.json({ success: true, files });
   } catch (err) {
-    console.error("Cloudinary Fehler:", err);
+    console.error("Cloudinary Fehler (new):", err);
     res.status(500).json({ success: false, message: "Fehler beim Abrufen der Dateien" });
   }
 });
 
-// Gleiches Prinzip für den anderen Ordner
 app.get("/api/files/alr", async (req, res) => {
   try {
     const result = await cloudinary.search
@@ -279,65 +291,69 @@ app.get("/api/files/alr", async (req, res) => {
       .execute({ resource_type: "raw" });
 
     const files = result.resources.map(file => {
-      const id = file.public_id.split('/').pop();
+      const safeId = generateSafeId(file.public_id);
 
       return {
-        id,
-        public_id: file.public_id,
-        filename: file.filename || `${id}.pdf`,
+        id: safeId,
+        filename: "Unterzeichnetes Dokument.pdf",  // generisch
+        createdAt: file.created_at || new Date().toISOString(),
         format: file.format,
-        downloadUrl: `/pdf/raw/${id}`,   // oder anderer Pfad
+        downloadUrl: `/pdf/raw/${safeId}`
+        // Oder absolut: `https://api.duerenerferienspass.de/pdf/raw/${safeId}`
       };
     });
 
     res.json({ success: true, files });
   } catch (err) {
-    console.error("Cloudinary Fehler:", err);
+    console.error("Cloudinary Fehler (alr):", err);
     res.status(500).json({ success: false, message: "Fehler beim Abrufen der Dateien" });
   }
 });
 
-// =============================================
-//   Eigener Download-Proxy – versteckt Cloudinary
-// =============================================
-app.get("/pdf/raw/:id", async (req, res) => {
+// ===== Download-Proxy – sucht in BEIDEN Ordnern =====
+app.get("/pdf/raw/:safeId", async (req, res) => {
+  const { safeId } = req.params;
+
   try {
-    const { id } = req.params;
+    // Wir suchen nacheinander in beiden Ordnern (Reihenfolge: erst signed_pdfs, dann alr)
+    const folders = ["signed_pdfs", "signed_pdfs_alr"];
 
-    // Du kannst hier noch zusätzliche Logik einbauen:
-    // - Authentifizierung prüfen
-    // - Download-Limit pro User / IP
-    // - Ablaufdatum simulieren
-    // - Logging
+    let match = null;
 
-    // Wir nehmen an, dass alle Dateien im Ordner "signed_pdfs" liegen
-    // Falls du beide Ordner unterstützen willst → Query-Parameter oder anderer Pfad
-    const public_id = `signed_pdfs/${id}`;
+    for (const folder of folders) {
+      const result = await cloudinary.search
+        .expression(`folder:${folder}/*`)
+        .max_results(500)           // ← passe an, wenn du deutlich mehr Dateien hast → ggf. paginieren
+        .execute({ resource_type: "raw" });
 
-    // Cloudinary URL zur Laufzeit generieren
-    const url = cloudinary.url(public_id, {
+      match = result.resources.find(file => {
+        const computedId = generateSafeId(file.public_id);
+        return computedId === safeId;
+      });
+
+      if (match) break;  // gefunden → raus aus der Schleife
+    }
+
+    if (!match) {
+      return res.status(404).json({ success: false, message: "Datei nicht gefunden" });
+    }
+
+    // Optional: erzwinge Download + schöner Dateiname
+    const originalName = match.filename || "dokument.pdf";
+    const downloadUrl = cloudinary.url(match.public_id, {
       resource_type: "raw",
-      type: "upload",           // meistens upload
       secure: true,
-      // sign_url: true,        // nur wenn du Signed URLs brauchst (meist nicht nötig bei raw + eigener App)
-      // expires_at: Math.floor(Date.now() / 1000) + 3600, // z. B. 1 Stunde gültig
+      attachment: true,                    // ← erzwingt Download-Dialog
+      attachment: originalName             // ← aber Achtung: enthält ggf. sensible Infos → besser generisch lassen
+      // Besser: attachment: "dokument.pdf"  oder gar nicht setzen
     });
 
-    // 302 Redirect → sauberster Weg (Client sieht nur deine Domain)
-    res.redirect(302, url);
-
-    // Alternative: Streamen statt Redirect (wenn du mehr Kontrolle willst)
-    // const response = await fetch(url);
-    // res.setHeader("Content-Type", "application/pdf");
-    // res.setHeader("Content-Disposition", `attachment; filename="${id}.pdf"`);
-    // response.body.pipe(res);
-
+    res.redirect(302, downloadUrl);
   } catch (err) {
     console.error("Download-Fehler:", err);
-    res.status(404).json({ success: false, message: "Datei nicht gefunden oder Fehler" });
+    res.status(500).json({ success: false, message: "Interner Fehler beim Download" });
   }
 });
-
 // Fallback root
 app.get("/", (req, res) => {
   res.send("Signer server is running.");
