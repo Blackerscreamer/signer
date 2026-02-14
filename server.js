@@ -268,7 +268,7 @@ app.get("/api/files/new", async (req, res) => {
         filename: "Dokument.pdf",             // generisch – kein Leak!
         createdAt: file.created_at || new Date().toISOString(),
         format: file.format,
-        downloadUrl: `/pdf/raw/${safeId}`
+        downloadUrl: `https://api.duerenerferienspass.de/pdf/raw/${safeId}`
         // Alternativ: `https://api.duerenerferienspass.de/pdf/raw/${safeId}`
       };
     });
@@ -296,7 +296,7 @@ app.get("/api/files/alr", async (req, res) => {
         filename: "Unterzeichnetes Dokument.pdf",  // generisch
         createdAt: file.created_at || new Date().toISOString(),
         format: file.format,
-        downloadUrl: `/pdf/raw/${safeId}`
+        downloadUrl: `https://api.duerenerferienspass.de/pdf/raw/${safeId}`
         // Oder absolut: `https://api.duerenerferienspass.de/pdf/raw/${safeId}`
       };
     });
