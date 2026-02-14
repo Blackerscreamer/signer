@@ -237,8 +237,7 @@ const uploadStream = cloudinary.uploader.upload_stream(
 });
 
 
-
-// ===== Files-Endpoint: listet PDFs aus signed_pdfs und erstellt temporäre Download-Links =====
+// ===== Liste aller PDFs – gibt nur Metadaten + eigene ID/URL zurück =====
 app.get("/api/files/new", async (req, res) => {
   try {
     const result = await cloudinary.search
@@ -247,12 +246,21 @@ app.get("/api/files/new", async (req, res) => {
       .max_results(100)
       .execute({ resource_type: "raw" });
 
-    const files = result.resources.map(file => ({
-      public_id: file.public_id,
-      format: file.format,
-      url: file.secure_url,  // 🔹 direkt verwenden
-      filename: file.filename
-    }));
+    const files = result.resources.map(file => {
+      // Wir nehmen z. B. den letzten Teil des public_id als Identifier
+      // oder den kompletten public_id – je nachdem was dir lieber ist
+      const id = file.public_id.split('/').pop(); // z. B. "oug_tomato"
+
+      return {
+        id,                           // → für den Download-Link
+        public_id: file.public_id,    // optional – falls Frontend es braucht
+        filename: file.filename || `${id}.pdf`,
+        format: file.format,
+        // KEINE Cloudinary-URL mehr nach außen!
+        downloadUrl: `/pdf/raw/${id}`,           // ← eigene URL
+        // Alternativ schöner: `/download/signed/${id}.pdf`
+      };
+    });
 
     res.json({ success: true, files });
   } catch (err) {
@@ -261,6 +269,7 @@ app.get("/api/files/new", async (req, res) => {
   }
 });
 
+// Gleiches Prinzip für den anderen Ordner
 app.get("/api/files/alr", async (req, res) => {
   try {
     const result = await cloudinary.search
@@ -269,12 +278,17 @@ app.get("/api/files/alr", async (req, res) => {
       .max_results(100)
       .execute({ resource_type: "raw" });
 
-    const files = result.resources.map(file => ({
-      public_id: file.public_id,
-      format: file.format,
-      url: file.secure_url,  // 🔹 direkt verwenden
-      filename: file.filename
-    }));
+    const files = result.resources.map(file => {
+      const id = file.public_id.split('/').pop();
+
+      return {
+        id,
+        public_id: file.public_id,
+        filename: file.filename || `${id}.pdf`,
+        format: file.format,
+        downloadUrl: `/pdf/raw/${id}`,   // oder anderer Pfad
+      };
+    });
 
     res.json({ success: true, files });
   } catch (err) {
@@ -283,6 +297,46 @@ app.get("/api/files/alr", async (req, res) => {
   }
 });
 
+// =============================================
+//   Eigener Download-Proxy – versteckt Cloudinary
+// =============================================
+app.get("/pdf/raw/:id", async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    // Du kannst hier noch zusätzliche Logik einbauen:
+    // - Authentifizierung prüfen
+    // - Download-Limit pro User / IP
+    // - Ablaufdatum simulieren
+    // - Logging
+
+    // Wir nehmen an, dass alle Dateien im Ordner "signed_pdfs" liegen
+    // Falls du beide Ordner unterstützen willst → Query-Parameter oder anderer Pfad
+    const public_id = `signed_pdfs/${id}`;
+
+    // Cloudinary URL zur Laufzeit generieren
+    const url = cloudinary.url(public_id, {
+      resource_type: "raw",
+      type: "upload",           // meistens upload
+      secure: true,
+      // sign_url: true,        // nur wenn du Signed URLs brauchst (meist nicht nötig bei raw + eigener App)
+      // expires_at: Math.floor(Date.now() / 1000) + 3600, // z. B. 1 Stunde gültig
+    });
+
+    // 302 Redirect → sauberster Weg (Client sieht nur deine Domain)
+    res.redirect(302, url);
+
+    // Alternative: Streamen statt Redirect (wenn du mehr Kontrolle willst)
+    // const response = await fetch(url);
+    // res.setHeader("Content-Type", "application/pdf");
+    // res.setHeader("Content-Disposition", `attachment; filename="${id}.pdf"`);
+    // response.body.pipe(res);
+
+  } catch (err) {
+    console.error("Download-Fehler:", err);
+    res.status(404).json({ success: false, message: "Datei nicht gefunden oder Fehler" });
+  }
+});
 
 // Fallback root
 app.get("/", (req, res) => {
