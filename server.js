@@ -265,7 +265,7 @@ app.get("/api/files/new", async (req, res) => {
 
       return {
         id: safeId,                           // ← das ist jetzt der öffentliche Identifier
-        filename: "Dokument.pdf",             // generisch – kein Leak!
+        filename: file.filename,             // generisch – kein Leak!
         createdAt: file.created_at || new Date().toISOString(),
         format: file.format,
         downloadUrl: `https://api.duerenerferienspass.de/pdf/raw/${safeId}`
@@ -293,11 +293,10 @@ app.get("/api/files/alr", async (req, res) => {
 
       return {
         id: safeId,
-        filename: "Unterzeichnetes Dokument.pdf",  // generisch
+        filename: file.filename,  // generisch
         createdAt: file.created_at || new Date().toISOString(),
         format: file.format,
         downloadUrl: `https://api.duerenerferienspass.de/pdf/raw/${safeId}`
-        // Oder absolut: `https://api.duerenerferienspass.de/pdf/raw/${safeId}`
       };
     });
 
