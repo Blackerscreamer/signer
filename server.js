@@ -236,8 +236,6 @@ const uploadStream = cloudinary.uploader.upload_stream(
   }
 });
 
-const crypto = require('crypto');
-
 function generateSafeId(public_id) {
   const hash = crypto.createHash('sha256')
     .update(public_id)
