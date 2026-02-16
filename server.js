@@ -45,8 +45,8 @@ app.post("/geeds/api/checkout", async (req, res) => {
       payment_method_types: ['card'],
       line_items: line_items,
       mode: 'payment',
-      success_url: "https://geeds.store/success?sid={CHECKOUT_SESSION_ID}",
-      cancel_url:  "https://geeds.store/cancel?sid={CHECKOUT_SESSION_ID}",
+      success_url: "https://geeds.store/checkoutdata?sid={CHECKOUT_SESSION_ID}",
+      cancel_url:  "https://geeds.store/checkoutdata?sid={CHECKOUT_SESSION_ID}",
     });
 
     res.json({ url: session.url });
