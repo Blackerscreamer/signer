@@ -168,23 +168,21 @@ app.get("/download-proxy/:folder/:publicId", async (req, res) => {
 });
 
 
-
-// POST /geeds/api/checkout
 app.post("/geeds/api/checkout", async (req, res) => {
   try {
-    const { items } = req.body; // [{name, price, quantity, color, size}]
+    const { items } = req.body;
 
     const line_items = items.map(item => ({
       price_data: {
         currency: "eur",
         product_data: {
-          name: item.name,
+          name: item.product_name, // 🔥 HIER war der Fehler
           metadata: {
             color: item.color || "",
             size: item.size || ""
           },
         },
-        unit_amount: Math.round(item.price * 100), // in Cent
+        unit_amount: Math.round(item.price * 100),
       },
       quantity: item.quantity,
     }));
@@ -199,10 +197,11 @@ app.post("/geeds/api/checkout", async (req, res) => {
 
     res.json({ url: session.url });
   } catch (err) {
-    console.error(err);
+    console.error("Stripe error:", err);
     res.status(500).json({ error: err.message });
   }
 });
+
 
 
 // ===== Upload-Endpoint: PDF empfangen und zu Cloudinary hochladen =====
