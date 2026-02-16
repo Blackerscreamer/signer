@@ -176,7 +176,7 @@ app.post("/geeds/api/checkout", async (req, res) => {
       price_data: {
         currency: "eur",
         product_data: {
-          name: item.product_name, // 🔥 HIER war der Fehler
+          name: item.product_name,
           metadata: {
             color: item.color || "",
             size: item.size || ""
@@ -187,15 +187,23 @@ app.post("/geeds/api/checkout", async (req, res) => {
       quantity: item.quantity,
     }));
 
-    success_url: "https://geeds.store/success?sid={CHECKOUT_SESSION_ID}",
-    cancel_url:  "https://geeds.store/cancel?sid={CHECKOUT_SESSION_ID}",
-    
-        res.json({ url: session.url });
-      } catch (err) {
-        console.error("Stripe error:", err);
-        res.status(500).json({ error: err.message });
-      }
+    // Hier wird die Session erstellt
+    const session = await stripe.checkout.sessions.create({
+      payment_method_types: ['card'],
+      line_items: line_items,
+      mode: 'payment',
+      success_url: "https://geeds.store/success?sid={CHECKOUT_SESSION_ID}",
+      cancel_url:  "https://geeds.store/cancel?sid={CHECKOUT_SESSION_ID}",
     });
+
+    res.json({ url: session.url });
+
+  } catch (err) {
+    console.error("Stripe error:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
 
 // Beispiel mit Express + stripe npm package
 app.get('/geeds/api/check-payment', async (req, res) => {
