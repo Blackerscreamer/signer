@@ -3,7 +3,7 @@
 
 const express = require("express");
 const crypto = require("crypto");
-const stripe = require("stripe");
+const Stripe = require("stripe");
 const bodyParser = require("body-parser");
 const nodemailer = require("nodemailer");
 const cors = require("cors");
