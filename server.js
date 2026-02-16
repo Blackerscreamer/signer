@@ -20,7 +20,7 @@ app.use(express.json()); // Damit wir JSON vom Frontend parsen können
 app.use(bodyParser.json({ limit: "10mb" }));
 app.use(express.static("public"));
 
-const stripe = new Stripe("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"); // Stripe Live Key
+const stripeLive = new Stripe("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"); // Stripe Live Key
 
 const PORT = process.env.PORT || 3000;
 const BASE_URL = process.env.BASE_URL || "https://api.duerenerferienspass.de";
@@ -189,7 +189,7 @@ app.post("/geeds/api/checkout", async (req, res) => {
       quantity: item.quantity,
     }));
 
-    const session = await stripe.checkout.sessions.create({
+    const session = await stripeLive.checkout.sessions.create({
       payment_method_types: ["card"],
       line_items,
       mode: "payment",
