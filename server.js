@@ -3,6 +3,7 @@
 
 const express = require("express");
 const crypto = require("crypto");
+const stripe = require("stripe");
 const bodyParser = require("body-parser");
 const nodemailer = require("nodemailer");
 const cors = require("cors");
@@ -15,8 +16,11 @@ const app = express();
 const upload = multer({ storage: multer.memoryStorage() });
 
 app.use(cors());
+app.use(express.json()); // Damit wir JSON vom Frontend parsen können
 app.use(bodyParser.json({ limit: "10mb" }));
 app.use(express.static("public"));
+
+const stripe = new Stripe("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"); // Stripe Live Key
 
 const PORT = process.env.PORT || 3000;
 const BASE_URL = process.env.BASE_URL || "https://api.duerenerferienspass.de";
@@ -164,6 +168,41 @@ app.get("/download-proxy/:folder/:publicId", async (req, res) => {
 });
 
 
+
+// POST /geeds/api/checkout
+app.post("/geeds/api/checkout", async (req, res) => {
+  try {
+    const { items } = req.body; // [{name, price, quantity, color, size}]
+
+    const line_items = items.map(item => ({
+      price_data: {
+        currency: "eur",
+        product_data: {
+          name: item.name,
+          metadata: {
+            color: item.color || "",
+            size: item.size || ""
+          },
+        },
+        unit_amount: Math.round(item.price * 100), // in Cent
+      },
+      quantity: item.quantity,
+    }));
+
+    const session = await stripe.checkout.sessions.create({
+      payment_method_types: ["card"],
+      line_items,
+      mode: "payment",
+      success_url: "https://deinshop.de/success",
+      cancel_url: "https://deinshop.de/cancel",
+    });
+
+    res.json({ url: session.url });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: err.message });
+  }
+});
 
 
 // ===== Upload-Endpoint: PDF empfangen und zu Cloudinary hochladen =====
