@@ -188,7 +188,7 @@ app.post("/geeds/api/checkout", async (req, res) => {
     }));
 
     // Hier wird die Session erstellt
-    const session = await stripe.checkout.sessions.create({
+    const session = await Stripe.checkout.sessions.create({
       payment_method_types: ['card'],
       line_items: line_items,
       mode: 'payment',
@@ -214,7 +214,7 @@ app.get('/geeds/api/check-payment', async (req, res) => {
   }
 
   try {
-    const session = await stripe.checkout.sessions.retrieve(sessionId);
+    const session = await Stripe.checkout.sessions.retrieve(sessionId);
 
     // Entscheidend: nur "paid" = wirklich bezahlt
     if (session.payment_status === 'paid') {
