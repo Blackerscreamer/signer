@@ -187,21 +187,39 @@ app.post("/geeds/api/checkout", async (req, res) => {
       quantity: item.quantity,
     }));
 
-    const session = await stripeLive.checkout.sessions.create({
-      payment_method_types: ["card"],
-      line_items,
-      mode: "payment",
-      success_url: "https://deinshop.de/success",
-      cancel_url: "https://deinshop.de/cancel",
+    success_url: "https://geeds.store/success?sid={CHECKOUT_SESSION_ID}",
+    cancel_url:  "https://geeds.store/cancel?sid={CHECKOUT_SESSION_ID}",
+    
+        res.json({ url: session.url });
+      } catch (err) {
+        console.error("Stripe error:", err);
+        res.status(500).json({ error: err.message });
+      }
     });
 
-    res.json({ url: session.url });
+// Beispiel mit Express + stripe npm package
+app.get('/geeds/api/check-payment', async (req, res) => {
+  const sessionId = req.query.session_id;
+
+  if (!sessionId || !sessionId.startsWith('cs_')) {
+    return res.json({ ok: false });
+  }
+
+  try {
+    const session = await stripe.checkout.sessions.retrieve(sessionId);
+
+    // Entscheidend: nur "paid" = wirklich bezahlt
+    if (session.payment_status === 'paid') {
+      // Optional: hier könntest du schon die Bestellung in deiner DB als "bezahlt" markieren
+      return res.json({ ok: true });
+    } else {
+      return res.json({ ok: false });
+    }
   } catch (err) {
-    console.error("Stripe error:", err);
-    res.status(500).json({ error: err.message });
+    console.error(err);
+    return res.json({ ok: false });
   }
 });
-
 
 
 // ===== Upload-Endpoint: PDF empfangen und zu Cloudinary hochladen =====
