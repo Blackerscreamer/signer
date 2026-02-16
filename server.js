@@ -3,7 +3,6 @@
 
 const express = require("express");
 const crypto = require("crypto");
-const Stripe = require("stripe");
 const bodyParser = require("body-parser");
 const nodemailer = require("nodemailer");
 const cors = require("cors");
@@ -20,7 +19,68 @@ app.use(express.json()); // Damit wir JSON vom Frontend parsen können
 app.use(bodyParser.json({ limit: "10mb" }));
 app.use(express.static("public"));
 
-const stripeLive = new Stripe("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"); // Stripe Live Key
+const stripe = require("stripe")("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");
+
+app.post("/geeds/api/checkout", async (req, res) => {
+  try {
+    const { items } = req.body;
+
+    const line_items = items.map(item => ({
+      price_data: {
+        currency: "eur",
+        product_data: {
+          name: item.product_name,
+          metadata: {
+            color: item.color || "",
+            size: item.size || ""
+          },
+        },
+        unit_amount: Math.round(item.price * 100),
+      },
+      quantity: item.quantity,
+    }));
+
+    // Hier wird die Session erstellt
+    const session = await stripe.checkout.sessions.create({
+      payment_method_types: ['card'],
+      line_items: line_items,
+      mode: 'payment',
+      success_url: "https://geeds.store/success?sid={CHECKOUT_SESSION_ID}",
+      cancel_url:  "https://geeds.store/cancel?sid={CHECKOUT_SESSION_ID}",
+    });
+
+    res.json({ url: session.url });
+
+  } catch (err) {
+    console.error("stripe error:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+
+// Beispiel mit Express + stripe npm package
+app.get('/geeds/api/check-payment', async (req, res) => {
+  const sessionId = req.query.session_id;
+
+  if (!sessionId || !sessionId.startsWith('cs_')) {
+    return res.json({ ok: false });
+  }
+
+  try {
+    const session = await stripe.checkout.sessions.retrieve(sessionId);
+
+    // Entscheidend: nur "paid" = wirklich bezahlt
+    if (session.payment_status === 'paid') {
+      // Optional: hier könntest du schon die Bestellung in deiner DB als "bezahlt" markieren
+      return res.json({ ok: true });
+    } else {
+      return res.json({ ok: false });
+    }
+  } catch (err) {
+    console.error(err);
+    return res.json({ ok: false });
+  }
+});
 
 const PORT = process.env.PORT || 3000;
 const BASE_URL = process.env.BASE_URL || "https://api.duerenerferienspass.de";
@@ -164,68 +224,6 @@ app.get("/download-proxy/:folder/:publicId", async (req, res) => {
   } catch (err) {
     console.error(err);
     res.status(500).send("Download fehlgeschlagen");
-  }
-});
-
-
-app.post("/geeds/api/checkout", async (req, res) => {
-  try {
-    const { items } = req.body;
-
-    const line_items = items.map(item => ({
-      price_data: {
-        currency: "eur",
-        product_data: {
-          name: item.product_name,
-          metadata: {
-            color: item.color || "",
-            size: item.size || ""
-          },
-        },
-        unit_amount: Math.round(item.price * 100),
-      },
-      quantity: item.quantity,
-    }));
-
-    // Hier wird die Session erstellt
-    const session = await Stripe.checkout.sessions.create({
-      payment_method_types: ['card'],
-      line_items: line_items,
-      mode: 'payment',
-      success_url: "https://geeds.store/success?sid={CHECKOUT_SESSION_ID}",
-      cancel_url:  "https://geeds.store/cancel?sid={CHECKOUT_SESSION_ID}",
-    });
-
-    res.json({ url: session.url });
-
-  } catch (err) {
-    console.error("Stripe error:", err);
-    res.status(500).json({ error: err.message });
-  }
-});
-
-
-// Beispiel mit Express + stripe npm package
-app.get('/geeds/api/check-payment', async (req, res) => {
-  const sessionId = req.query.session_id;
-
-  if (!sessionId || !sessionId.startsWith('cs_')) {
-    return res.json({ ok: false });
-  }
-
-  try {
-    const session = await Stripe.checkout.sessions.retrieve(sessionId);
-
-    // Entscheidend: nur "paid" = wirklich bezahlt
-    if (session.payment_status === 'paid') {
-      // Optional: hier könntest du schon die Bestellung in deiner DB als "bezahlt" markieren
-      return res.json({ ok: true });
-    } else {
-      return res.json({ ok: false });
-    }
-  } catch (err) {
-    console.error(err);
-    return res.json({ ok: false });
   }
 });
 
