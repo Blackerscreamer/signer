@@ -62,6 +62,7 @@ app.post("/geeds/api/checkout", async (req, res) => {
 app.get('/geeds/api/check-payment', async (req, res) => {
   const sessionId = req.query.session_id;
 
+  // Session-ID fehlt oder ist ungültig
   if (!sessionId || !sessionId.startsWith('cs_')) {
     return res.json({ ok: false });
   }
@@ -69,18 +70,24 @@ app.get('/geeds/api/check-payment', async (req, res) => {
   try {
     const session = await stripe.checkout.sessions.retrieve(sessionId);
 
-    // Entscheidend: nur "paid" = wirklich bezahlt
     if (session.payment_status === 'paid') {
-      // Optional: hier könntest du schon die Bestellung in deiner DB als "bezahlt" markieren
-      return res.json({ ok: true });
+      return res.json({ ok: true }); // bezahlt
     } else {
-      return res.json({ ok: false });
+      return res.json({ ok: 'exists' }); // Session existiert, aber noch nicht bezahlt
     }
   } catch (err) {
     console.error(err);
-    return res.json({ ok: false });
+
+    // Wenn Stripe die Session nicht findet, liefern wir false
+    if (err.type === 'StripeInvalidRequestError') {
+      return res.json({ ok: false });
+    }
+
+    // Alle anderen Fehler (z.B. Netzwerk) optional behandeln
+    return res.status(500).json({ ok: false, error: 'Server error' });
   }
 });
+
 
 const PORT = process.env.PORT || 3000;
 const BASE_URL = process.env.BASE_URL || "https://api.duerenerferienspass.de";
