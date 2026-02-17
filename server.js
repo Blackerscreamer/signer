@@ -44,7 +44,7 @@ app.post("/geeds/api/checkout", async (req, res) => {
     const session = await stripe.checkout.sessions.create({
       line_items: line_items,
       mode: 'payment',
-      payment_method_types: ["card"]
+      payment_method_types: ["card"],
       success_url: "https://geeds.store/checkoutdata?sid={CHECKOUT_SESSION_ID}",
       cancel_url:  "https://geeds.store/checkoutdata?sid={CHECKOUT_SESSION_ID}",
     });
