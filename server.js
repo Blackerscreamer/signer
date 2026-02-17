@@ -29,7 +29,7 @@ app.post("/geeds/api/checkout", async (req, res) => {
       price_data: {
         currency: "eur",
         product_data: {
-          name: item.product_name,
+          name: `${item.product_name} ${item.color} Size ${item.size}`,
           metadata: {
             color: item.color || "",
             size: item.size || ""
@@ -44,7 +44,10 @@ app.post("/geeds/api/checkout", async (req, res) => {
     const session = await stripe.checkout.sessions.create({
       line_items: line_items,
       mode: 'payment',
-      payment_method_types: ["card"],
+      payment_method_types: ["card", "paypal"],
+      shipping_address_collection: {
+        allowed_countries: ["DE", "AT", "CH"]
+      },
       success_url: "https://geeds.store/checkoutdata?sid={CHECKOUT_SESSION_ID}",
       cancel_url:  "https://geeds.store/checkoutdata?sid={CHECKOUT_SESSION_ID}",
     });
