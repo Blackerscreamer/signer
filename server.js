@@ -44,9 +44,7 @@ app.post("/geeds/api/checkout", async (req, res) => {
     const session = await stripe.checkout.sessions.create({
       line_items: line_items,
       mode: 'payment',
-      automatic_payment_methods: {
-        enabled: true,
-      },
+      payment_method_types: ["card"]
       success_url: "https://geeds.store/checkoutdata?sid={CHECKOUT_SESSION_ID}",
       cancel_url:  "https://geeds.store/checkoutdata?sid={CHECKOUT_SESSION_ID}",
     });
@@ -251,7 +249,7 @@ app.post("/pdf/new/sign/upload", upload.single("file"), async (req, res) => {
     const bufferStream = new stream.PassThrough();
     bufferStream.end(req.file.buffer);
 
-const uploadStream = cloudinary.uploader.upload_stream(
+  const uploadStream = cloudinary.uploader.upload_stream(
   { resource_type: "raw", folder: "signed_pdfs", public_id: publicId },
   async (error, result) => {
     if (error) {
