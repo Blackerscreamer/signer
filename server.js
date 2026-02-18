@@ -423,6 +423,118 @@ app.get("/pdf/raw/:safeId", async (req, res) => {
     res.status(500).json({ success: false, message: "Interner Fehler beim Download" });
   }
 });
+
+const activeUsers = new Map();      // userId → { lastActive: Date, ... }
+const activityLog = [];             // { date: "2026-02-18", count: number }
+
+// Hilfsfunktion: aktuelle aktive User (letzte 5 Minuten als "online")
+function getCurrentOnline() {
+  const now = Date.now();
+  const fiveMinAgo = now - 5 * 60 * 1000;
+
+  const online = [];
+  for (const [userId, data] of activeUsers.entries()) {
+    if (data.lastActive > fiveMinAgo) {
+      online.push({
+        userId,
+        lastActive: data.lastActive.toISOString(),
+        // hier ggf. mehr Infos: ip, sessionId, device, ...
+      });
+    } else {
+      // optional: alte Einträge aufräumen
+      activeUsers.delete(userId);
+    }
+  }
+  return online;
+}
+
+// Hilfsfunktion: History der letzten 30 Tage
+function getLast30DaysHistory() {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  const history = [];
+
+  for (let i = 0; i < 30; i++) {
+    const date = new Date(today);
+    date.setDate(today.getDate() - i);
+    const dateStr = date.toISOString().split("T")[0];
+
+    // Zähle Einträge für diesen Tag
+    const count = activityLog.filter(entry => {
+      const entryDate = new Date(entry.timestamp);
+      entryDate.setHours(0, 0, 0, 0);
+      return entryDate.getTime() === date.getTime();
+    }).length;
+
+    history.push({ date: dateStr, count });
+  }
+
+  // neueste zuerst (wie im Chart üblich)
+  return history.reverse();
+}
+
+// ────────────────────────────────────────────────
+// GET /admin/u/0/activity/
+// ────────────────────────────────────────────────
+app.get("/admin/u/0/activity/", (req, res) => {
+  try {
+    const current = getCurrentOnline();
+    const history = getLast30DaysHistory();
+
+    res.json({
+      ok: true,
+      currentOnline: current,
+      history,
+      timestamp: new Date().toISOString(),
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ ok: false, error: "Internal server error" });
+  }
+});
+
+// ────────────────────────────────────────────────
+// POST /admin/u/0/activity/
+// Body-Beispiel:
+// {
+//   "userId": "user_abc123",
+//   "action": "page_view",
+//   "page": "/shop",
+//   "ip": "optional"
+// }
+app.post("/admin/u/0/activity/", (req, res) => {
+  try {
+    const { userId, action, page, ip } = req.body;
+
+    if (!userId) {
+      return res.status(400).json({ ok: false, error: "userId is required" });
+    }
+
+    const now = new Date();
+
+    // Aktuellen User updaten / hinzufügen
+    activeUsers.set(userId, {
+      lastActive: now,
+      lastAction: action || "unknown",
+      lastPage: page || null,
+      ip: ip || req.ip,
+    });
+
+    // Log für History
+    activityLog.push({
+      timestamp: now.toISOString(),
+      userId,
+      action: action || "view",
+    });
+
+    res.json({ ok: true, message: "Activity registered" });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ ok: false, error: "Internal server error" });
+  }
+});
+
 // Fallback root
 app.get("/", (req, res) => {
   res.send("Signer server is running.");
