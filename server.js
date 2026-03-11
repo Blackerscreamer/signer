@@ -534,6 +534,154 @@ app.post("/admin/u/0/activity/", (req, res) => {
   }
 });
 
+import crypto from "crypto";
+
+let CloudToken;
+
+app.get("/cloud/api/files/getCode", (req, res) => {
+  const p = req.query.p;
+
+  if (p !== "fUfkIUlXVG7j9-Hb-DHEco2EC") {
+    return res.status(403).json({
+      ok: false,
+      error: "Wrong Password"
+    });
+  }
+
+  const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+  const bytes = crypto.randomBytes(100);
+
+  CloudToken = Array.from(bytes, b => chars[b % chars.length]).join("");
+
+  return res.status(200).json({
+    ok: true,
+    token: CloudToken
+  });
+});
+
+app.get("/cloud/api/files/get/:token", async (req, res) => {
+  const token = req.params.token;
+
+  if (token !== CloudToken) {
+    return res.status(403).json({
+      ok: false,
+      error: "Invalid Token"
+    });
+  }
+
+  try {
+    const result = await cloudinary.search
+      .expression(`folder:geedscloud/*`)
+      .sort_by("public_id", "asc")
+      .max_results(100)
+      .execute({ resource_type: "raw" });
+
+    const files = result.resources.map(file => {
+      const safeId = generateSafeId(file.public_id);
+
+      return {
+        id: safeId,
+        filename: file.filename,
+        createdAt: file.created_at || new Date().toISOString(),
+        format: file.format,
+        viewUrl: `https://api.geeds.store/cloud/api/raw/${safeId}`,
+        downloadUrl: `https://api.geeds.store/cloud/api/download/${safeId}`,
+      };
+    });
+
+    res.json({
+      ok: true,
+      files
+    });
+
+  } catch (err) {
+    res.status(500).json({
+      ok: false,
+      error: "Cloudinary error"
+    });
+  }
+});
+
+    res.json({ success: true, files });
+  } catch (err) {
+    console.error("Cloudinary Fehler (alr):", err);
+    res.status(500).json({ success: false, message: "Fehler beim Abrufen der Dateien" });
+  }
+});
+
+app.get("/cloud/api/raw/:safeId", async (req, res) => {
+  const { safeId } = req.params;
+
+  try {
+    const result = await cloudinary.search
+      .expression(`folder:geedscloud/*`)
+      .max_results(500)
+      .execute({ resource_type: "raw" });
+
+    const match = result.resources.find(file => {
+      return generateSafeId(file.public_id) === safeId;
+    });
+
+    if (!match) {
+      return res.status(404).json({
+        success: false,
+        message: "Datei nicht gefunden"
+      });
+    }
+
+    const viewUrl = cloudinary.url(match.public_id, {
+      resource_type: "raw",
+      secure: true
+    });
+
+    return res.redirect(302, viewUrl);
+  } catch (err) {
+    console.error("View-Fehler:", err);
+    return res.status(500).json({
+      success: false,
+      message: "Interner Fehler beim Öffnen der Datei"
+    });
+  }
+});
+
+app.get("/cloud/api/download/:safeId", async (req, res) => {
+  const { safeId } = req.params;
+
+  try {
+    const result = await cloudinary.search
+      .expression(`folder:geedscloud/*`)
+      .max_results(500)
+      .execute({ resource_type: "raw" });
+
+    const match = result.resources.find(file => {
+      return generateSafeId(file.public_id) === safeId;
+    });
+
+    if (!match) {
+      return res.status(404).json({
+        success: false,
+        message: "Datei nicht gefunden"
+      });
+    }
+
+    const baseName = (match.filename || "dokument").replace(/\.[^/.]+$/g, "");
+
+    const downloadUrl = cloudinary.url(match.public_id, {
+      resource_type: "raw",
+      secure: true,
+      attachment: `${baseName}.pdf`
+    });
+
+    return res.redirect(downloadUrl);
+  } catch (err) {
+    console.error("Download-Fehler:", err);
+    return res.status(500).json({
+      success: false,
+      message: "Interner Fehler beim Download"
+    });
+  }
+});
+
 // Fallback root
 app.get("/", (req, res) => {
   res.send("Signer server is running.");
