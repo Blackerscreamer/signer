@@ -600,12 +600,6 @@ app.get("/cloud/api/files/get/:token", async (req, res) => {
   }
 });
 
-    res.json({ success: true, files });
-  } catch (err) {
-    console.error("Cloudinary Fehler (alr):", err);
-    res.status(500).json({ success: false, message: "Fehler beim Abrufen der Dateien" });
-  }
-});
 
 app.get("/cloud/api/raw/:safeId", async (req, res) => {
   const { safeId } = req.params;
