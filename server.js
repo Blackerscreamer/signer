@@ -413,8 +413,7 @@ app.get("/pdf/raw/:safeId", async (req, res) => {
       resource_type: "raw",
       secure: true,
       attachment: true,                    // ← erzwingt Download-Dialog
-      attachment: `${originalName}_anmeldung.pdf`;             // ← aber Achtung: enthält ggf. sensible Infos → besser generisch lassen
-      // Besser: attachment: "dokument.pdf"  oder gar nicht setzen
+      attachment: `${originalName}_anmeldung.pdf`
     });
 
     res.redirect(302, downloadUrl);
