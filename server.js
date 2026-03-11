@@ -639,39 +639,39 @@ app.get("/cloud/api/raw/:safeId", async (req, res) => {
 app.get("/cloud/api/download/:safeId", async (req, res) => {
   const { safeId } = req.params;
 
-  try {
-    const result = await cloudinary.search
-      .expression(`folder:geedscloud/*`)
-      .max_results(500)
-      .execute({ resource_type: match.resource_type });
+try {
+  const result = await cloudinary.search
+    .expression(`folder:geedscloud/*`)
+    .max_results(500)
+    .execute();
 
-    const match = result.resources.find(file => {
-      return generateSafeId(file.public_id) === safeId;
-    });
+  const match = result.resources.find(file => {
+    return generateSafeId(file.public_id) === safeId;
+  });
 
-    if (!match) {
-      return res.status(404).json({
-        success: false,
-        message: "Datei nicht gefunden"
-      });
-    }
-
-    const baseName = (match.filename || "dokument").replace(/\.[^/.]+$/g, "");
-
-    const downloadUrl = cloudinary.url(match.public_id, {
-      resource_type: "raw",
-      secure: true,
-      attachment: `${baseName}.pdf`
-    });
-
-    return res.redirect(downloadUrl);
-  } catch (err) {
-    console.error("Download-Fehler:", err);
-    return res.status(500).json({
+  if (!match) {
+    return res.status(404).json({
       success: false,
-      message: "Interner Fehler beim Download"
+      message: "Datei nicht gefunden"
     });
   }
+
+  const baseName = (match.filename || "dokument").replace(/\.[^/.]+$/g, "");
+
+  const downloadUrl = cloudinary.url(match.public_id, {
+    resource_type: match.resource_type,
+    secure: true,
+    attachment: baseName
+  });
+
+  return res.redirect(downloadUrl);
+} catch (err) {
+  console.error("Download-Fehler:", err);
+  return res.status(500).json({
+    success: false,
+    message: "Interner Fehler beim Download"
+  });
+}
 });
 
 // Fallback root
