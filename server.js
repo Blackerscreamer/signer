@@ -608,7 +608,7 @@ app.get("/cloud/api/raw/:safeId", async (req, res) => {
     const result = await cloudinary.search
       .expression(`folder:geedscloud/*`)
       .max_results(500)
-      .execute({ resource_type: "raw" });
+      .execute();
 
     const match = result.resources.find(file => {
       return generateSafeId(file.public_id) === safeId;
@@ -622,7 +622,7 @@ app.get("/cloud/api/raw/:safeId", async (req, res) => {
     }
 
     const viewUrl = cloudinary.url(match.public_id, {
-      resource_type: "raw",
+      resource_type: match.resource_type,
       secure: true
     });
 
@@ -643,7 +643,7 @@ app.get("/cloud/api/download/:safeId", async (req, res) => {
     const result = await cloudinary.search
       .expression(`folder:geedscloud/*`)
       .max_results(500)
-      .execute({ resource_type: "raw" });
+      .execute({ resource_type: match.resource_type });
 
     const match = result.resources.find(file => {
       return generateSafeId(file.public_id) === safeId;
