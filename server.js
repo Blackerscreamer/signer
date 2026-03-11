@@ -411,10 +411,9 @@ app.get("/pdf/raw/:safeId", async (req, res) => {
     const originalName = match.filename || "dokument.pdf";
     const downloadUrl = cloudinary.url(match.public_id, {
       resource_type: "raw",
-      format: "pdf",
       secure: true,
       attachment: true,                    // ← erzwingt Download-Dialog
-      attachment: originalName             // ← aber Achtung: enthält ggf. sensible Infos → besser generisch lassen
+      attachment: `${originalName}_anmeldung.pdf`;             // ← aber Achtung: enthält ggf. sensible Infos → besser generisch lassen
       // Besser: attachment: "dokument.pdf"  oder gar nicht setzen
     });
 
