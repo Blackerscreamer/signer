@@ -21,7 +21,6 @@ app.use(express.static("public"));
 
 const stripe = require("stripe")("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");
 
-const FIREBASE_DB = "https://login-669c3-default-rtdb.europe-west1.firebasedatabase.app";
 const tokenCache = new Map();
 
 app.post("/geeds/api/checkout", async (req, res) => {
@@ -636,17 +635,20 @@ app.get("/cloud/api/files/getCode", (req, res) => {
 
 app.post("/api/ferienspass/verifyUser", async (req, res) => {
   try {
-    const { email } = req.body;
+    const { email, firstname, name } = req.body;
 
-    if (!email || typeof email !== "string") {
+    if (
+      (!email || typeof email !== "string") &&
+      (!firstname || !name)
+    ) {
       return res.status(400).json({
         ok: false,
-        message: "Email fehlt oder ist ungültig",
+        message: "Email oder Vor- und Nachname erforderlich",
       });
     }
 
     const response = await fetch(
-      `${FIREBASE_DB}/ferienspass/XSratjh18QPMDUEP980flD5MU/users.json`
+      "https://duerenerferienspass.de/a3746307946907346509734865/?ferienspass=r"
     );
 
     if (!response.ok) {
@@ -657,16 +659,38 @@ app.post("/api/ferienspass/verifyUser", async (req, res) => {
     }
 
     const users = await response.json();
-    const normalizedEmail = email.trim().toLowerCase();
 
-    const existingUser = users
-      ? Object.values(users).find(
-          (user) =>
-            user &&
-            typeof user.email === "string" &&
-            user.email.trim().toLowerCase() === normalizedEmail
-        )
-      : null;
+    const normalizedEmail = email?.trim().toLowerCase();
+    const normalizedFirstname = firstname?.trim().toLowerCase();
+    const normalizedName = name?.trim().toLowerCase();
+
+    const allUsers = users && typeof users === "object"
+      ? Object.values(users).flat()
+      : [];
+
+    let existingUser = null;
+
+    // 🔹 1. Versuch: Email
+    if (normalizedEmail) {
+      existingUser = allUsers.find(
+        (user) =>
+          user &&
+          typeof user.e_mail_adresse === "string" &&
+          user.e_mail_adresse.trim().toLowerCase() === normalizedEmail
+      );
+    }
+
+    // 🔹 2. Fallback: Vorname + Nachname
+    if (!existingUser && normalizedFirstname && normalizedName) {
+      existingUser = allUsers.find(
+        (user) =>
+          user &&
+          typeof user.vorname === "string" &&
+          typeof user.name === "string" &&
+          user.vorname.trim().toLowerCase() === normalizedFirstname &&
+          user.name.trim().toLowerCase() === normalizedName
+      );
+    }
 
     if (!existingUser) {
       return res.json({
@@ -675,12 +699,14 @@ app.post("/api/ferienspass/verifyUser", async (req, res) => {
       });
     }
 
-    const token = generateToken(100);
-    const expiresAt = Date.now() + 5 * 60 * 1000; // 5 Minuten
+    const token = generateToken();
+    const expiresAt = Date.now() + 5 * 60 * 1000;
 
     tokenCache.set(token, {
-      email: normalizedEmail,
-      verified: true,
+      email: normalizedEmail || null,
+      firstname: normalizedFirstname || null,
+      name: normalizedName || null,
+      exists: true,
       expiresAt,
     });
 
