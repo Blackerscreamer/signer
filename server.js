@@ -158,8 +158,20 @@ app.post("/api/request-signature", (req, res) => {
   res.json({ ok: true, token, link });
 });
 
-
 app.post("/api/alr/request-signature", (req, res) => {
+  const { name, firstname, email } = req.body;
+  const token = generateToken(16);
+  store.tokens.set(token, {
+    formData: { name, firstname, email },
+    signatureBase64: null,
+    signed: false,
+  });
+  const link = `${BASE_URL}/auth/form/signature/${token}`;
+  res.json({ ok: true, token, link });
+});
+
+
+app.post("/api/alr-435/request-signature", (req, res) => {
   const { name, firstname, email, verifyToken } = req.body;
 
   if (!verifyToken || typeof verifyToken !== "string") {
