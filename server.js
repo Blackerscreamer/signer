@@ -21,6 +21,9 @@ app.use(express.static("public"));
 
 const stripe = require("stripe")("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");
 
+const FIREBASE_DB = "https://login-669c3-default-rtdb.europe-west1.firebasedatabase.app";
+const tokenCache = new Map();
+
 app.post("/geeds/api/checkout", async (req, res) => {
   try {
     const { items } = req.body;
@@ -113,9 +116,21 @@ const mailer = nodemailer.createTransport({
 });
 
 
+// Abgelaufene Tokens regelmäßig löschen
+setInterval(() => {
+  const now = Date.now();
 
-function generateToken() {
-  return crypto.randomBytes(16).toString("hex");
+  for (const [token, data] of tokenCache.entries()) {
+    if (data.expiresAt <= now) {
+      tokenCache.delete(token);
+    }
+  }
+}, 30 * 1000); // alle 30 Sekunden
+
+
+function generateToken(l) {
+  const n = Number(l)
+  return crypto.randomBytes(n).toString("hex");
 }
 
 // ===== Cloudinary-Konfiguration (direkt im Code) =====
@@ -133,7 +148,7 @@ const folderName = "signed_pdfs";
 // Link generieren und zurückgeben (keine Mail)
 app.post("/api/request-signature", (req, res) => {
   const { name, firstname, email } = req.body;
-  const token = generateToken();
+  const token = generateToken(16);
   store.tokens.set(token, {
     formData: { name, firstname, email },
     signatureBase64: null,
@@ -143,6 +158,63 @@ app.post("/api/request-signature", (req, res) => {
   res.json({ ok: true, token, link });
 });
 
+
+app.post("/api/alr/request-signature", (req, res) => {
+  const { name, firstname, email, verifyToken } = req.body;
+
+  if (!verifyToken || typeof verifyToken !== "string") {
+    return res.status(400).json({
+      ok: false,
+      message: "Token fehlt",
+    });
+  }
+
+  const verifyData = tokenCache.get(verifyToken);
+
+  if (!verifyData) {
+    return res.status(401).json({
+      ok: false,
+      message: "Ungültiger oder abgelaufener Token",
+    });
+  }
+
+  if (verifyData.expiresAt <= Date.now()) {
+    tokenCache.delete(verifyToken);
+
+    return res.status(401).json({
+      ok: false,
+      message: "Token abgelaufen",
+    });
+  }
+
+  // Optional: prüfen, ob die Mail auch wirklich zur verifizierten Mail passt
+  if (verifyData.email !== email?.trim().toLowerCase()) {
+    return res.status(403).json({
+      ok: false,
+      message: "Token gehört nicht zu dieser E-Mail",
+    });
+  }
+
+  // Optional: verifyToken direkt löschen, damit er nur einmal nutzbar ist
+  tokenCache.delete(verifyToken);
+
+  const token = generateToken(16);
+
+  store.tokens.set(token, {
+    formData: { name, firstname, email },
+    signatureBase64: null,
+    signed: false,
+    createdAt: Date.now(),
+  });
+
+  const link = `${BASE_URL}/auth/form/signature/${token}`;
+
+  res.json({
+    ok: true,
+    token,
+    link,
+  });
+});
 // SSE für Signatur-Wartefunktion
 app.get("/api/subscribe/:token", (req, res) => {
   const token = req.params.token;
@@ -493,15 +565,7 @@ app.get("/admin/u/0/activity/", (req, res) => {
   }
 });
 
-// ────────────────────────────────────────────────
-// POST /admin/u/0/activity/
-// Body-Beispiel:
-// {
-//   "userId": "user_abc123",
-//   "action": "page_view",
-//   "page": "/shop",
-//   "ip": "optional"
-// }
+
 app.post("/admin/u/0/activity/", (req, res) => {
   try {
     const { userId, action, page, ip } = req.body;
@@ -556,6 +620,78 @@ app.get("/cloud/api/files/getCode", (req, res) => {
     token: CloudToken
   });
 });
+
+
+app.post("/api/ferienspass/verifyUser", async (req, res) => {
+  try {
+    const { email } = req.body;
+
+    if (!email || typeof email !== "string") {
+      return res.status(400).json({
+        ok: false,
+        message: "Email fehlt oder ist ungültig",
+      });
+    }
+
+    const response = await fetch(
+      `${FIREBASE_DB}/ferienspass/XSratjh18QPMDUEP980flD5MU/users.json`
+    );
+
+    if (!response.ok) {
+      return res.status(500).json({
+        ok: false,
+        message: "Fehler beim Laden der Datenbank",
+      });
+    }
+
+    const users = await response.json();
+    const normalizedEmail = email.trim().toLowerCase();
+
+    const existingUser = users
+      ? Object.values(users).find(
+          (user) =>
+            user &&
+            typeof user.email === "string" &&
+            user.email.trim().toLowerCase() === normalizedEmail
+        )
+      : null;
+
+    if (!existingUser) {
+      return res.json({
+        ok: true,
+        exists: false,
+      });
+    }
+
+    const token = generateToken(100);
+    const expiresAt = Date.now() + 5 * 60 * 1000; // 5 Minuten
+
+    tokenCache.set(token, {
+      email: normalizedEmail,
+      verified: true,
+      expiresAt,
+    });
+
+    return res.json({
+      ok: true,
+      exists: true,
+      token,
+      expiresIn: 300,
+    });
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({
+      ok: false,
+      message: "Serverfehler",
+    });
+  }
+});
+
+
+
+// _________________
+
+
 
 app.get("/cloud/api/files/get/:token", async (req, res) => {
   const token = req.params.token;
