@@ -700,7 +700,7 @@ app.post("/api/ferienspass/verifyUser", async (req, res) => {
       });
     }
 
-    const token = generateToken();
+    const token = generateToken(50);
     const expiresAt = Date.now() + 5 * 60 * 1000;
 
     tokenCache.set(token, {
