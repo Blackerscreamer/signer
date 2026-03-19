@@ -637,10 +637,7 @@ app.post("/api/ferienspass/verifyUser", async (req, res) => {
   try {
     const { email, firstname, name } = req.body;
 
-    if (
-      (!email || typeof email !== "string") &&
-      (!firstname || !name)
-    ) {
+    if ((!email || typeof email !== "string") && (!firstname || !name)) {
       return res.status(400).json({
         ok: false,
         message: "Email oder Vor- und Nachname erforderlich",
@@ -658,19 +655,24 @@ app.post("/api/ferienspass/verifyUser", async (req, res) => {
       });
     }
 
-    const users = await response.json();
+    const rawText = await response.text();
+    console.log("RAW RESPONSE:", rawText);
+
+    const users = JSON.parse(rawText);
 
     const normalizedEmail = email?.trim().toLowerCase();
     const normalizedFirstname = firstname?.trim().toLowerCase();
     const normalizedName = name?.trim().toLowerCase();
 
-    const allUsers = users && typeof users === "object"
-      ? Object.values(users).flat()
-      : [];
+    const allUsers =
+      users && typeof users === "object"
+        ? Object.values(users).flat().filter(Boolean)
+        : [];
+
+    console.log("ALL USERS COUNT:", allUsers.length);
 
     let existingUser = null;
 
-    // 🔹 1. Versuch: Email
     if (normalizedEmail) {
       existingUser = allUsers.find(
         (user) =>
@@ -680,7 +682,6 @@ app.post("/api/ferienspass/verifyUser", async (req, res) => {
       );
     }
 
-    // 🔹 2. Fallback: Vorname + Nachname
     if (!existingUser && normalizedFirstname && normalizedName) {
       existingUser = allUsers.find(
         (user) =>
@@ -717,14 +718,14 @@ app.post("/api/ferienspass/verifyUser", async (req, res) => {
       expiresIn: 300,
     });
   } catch (error) {
-    console.error(error);
+    console.error("verifyUser error:", error);
     return res.status(500).json({
       ok: false,
       message: "Serverfehler",
+      error: error.message,
     });
   }
 });
-
 
 
 // _________________
