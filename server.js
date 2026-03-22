@@ -728,6 +728,146 @@ app.post("/api/ferienspass/verifyUser", async (req, res) => {
 });
 
 
+app.post("/api/save-saveNewUser-user", async (req, res) => {
+  try {
+    const {
+      bic,
+      ort,
+      plz,
+      bank,
+      iban,
+      name,
+      strasse,
+      vorname,
+      tel_handy,
+      bemerkungen,
+      jahresbeitrag,
+      austrittsdatum,
+      e_mail_adresse,
+      eintrittsdatum,
+      geworben_durch,
+      postanschreiben,
+      nicht_erreichbar,
+      e_mail_validiert_am,
+      mailing_per_briefpost
+    } = req.body;
+
+    // Pflichtfelder prüfen
+    if (!name || !vorname || !strasse || !plz || !ort || !iban || !bank) {
+      return res.status(400).json({
+        ok: false,
+        message: "Pflichtfelder fehlen"
+      });
+    }
+
+    const year = String(eintrittsdatum || new Date().getFullYear());
+
+    // 1. Aktuelle Datenbank laden
+    const readRes = await fetch(
+      "https://duerenerferienspass.de/a3746307946907346509734865/?ferienspass=r"
+    );
+
+    if (!readRes.ok) {
+      return res.status(500).json({
+        ok: false,
+        message: "Fehler beim Laden der Datenbank"
+      });
+    }
+
+    const db = await readRes.json();
+
+    // Falls Jahr noch nicht existiert
+    if (!Array.isArray(db[year])) {
+      db[year] = [];
+    }
+
+    // Optional: Duplikat-Prüfung
+    const normalizedEmail = e_mail_adresse?.trim().toLowerCase() || null;
+    const normalizedName = name.trim().toLowerCase();
+    const normalizedVorname = vorname.trim().toLowerCase();
+
+    const alreadyExists = db[year].some((user) => {
+      const sameEmail =
+        normalizedEmail &&
+        user.e_mail_adresse &&
+        String(user.e_mail_adresse).trim().toLowerCase() === normalizedEmail;
+
+      const sameName =
+        String(user.name || "").trim().toLowerCase() === normalizedName &&
+        String(user.vorname || "").trim().toLowerCase() === normalizedVorname;
+
+      return sameEmail || sameName;
+    });
+
+    if (alreadyExists) {
+      return res.status(409).json({
+        ok: false,
+        message: "Mitglied existiert bereits"
+      });
+    }
+
+    // 2. Neuen User bauen
+    const newUser = {
+      bic: bic || null,
+      ort: ort || null,
+      plz: plz ? Number(plz) : null,
+      bank: bank || null,
+      iban: iban || null,
+      name: name || null,
+      strasse: strasse || null,
+      vorname: vorname || null,
+      tel_handy: tel_handy || null,
+      bemerkungen: bemerkungen || null,
+      jahresbeitrag: jahresbeitrag ?? 36,
+      austrittsdatum: austrittsdatum || null,
+      e_mail_adresse: normalizedEmail,
+      eintrittsdatum: Number(year),
+      geworben_durch: geworben_durch || null,
+      postanschreiben: postanschreiben || null,
+      nicht_erreichbar: nicht_erreichbar || "X",
+      e_mail_validiert_am: e_mail_validiert_am || null,
+      mailing_per_briefpost: mailing_per_briefpost || null
+    };
+
+    db[year].push(newUser);
+
+    // 3. DB zurückschreiben
+    const writeRes = await fetch(
+      "https://duerenerferienspass.de/a3746307946907346509734865/?ferienspass=w",
+      {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify(db)
+      }
+    );
+
+    if (!writeRes.ok) {
+      const errText = await writeRes.text();
+      return res.status(500).json({
+        ok: false,
+        message: "Fehler beim Speichern des neuen Mitglieds",
+        error: errText
+      });
+    }
+
+    return res.status(200).json({
+      ok: true,
+      message: "Neues Mitglied erfolgreich gespeichert",
+      user: newUser
+    });
+  } catch (error) {
+    console.error("save-saveNewUser-user error:", error);
+
+    return res.status(500).json({
+      ok: false,
+      message: "Serverfehler",
+      error: error.message
+    });
+  }
+});
+
 // _________________
 
 
