@@ -461,45 +461,43 @@ app.get("/api/files/alr", async (req, res) => {
     res.status(500).json({ success: false, message: "Fehler beim Abrufen der Dateien" });
   }
 });
-
-// ===== Download-Proxy – sucht in BEIDEN Ordnern =====
 app.get("/pdf/raw/:safeId", async (req, res) => {
   const { safeId } = req.params;
 
   try {
-    // Wir suchen nacheinander in beiden Ordnern (Reihenfolge: erst signed_pdfs, dann alr)
     const folders = ["signed_pdfs", "signed_pdfs_alr"];
-
     let match = null;
 
     for (const folder of folders) {
       const result = await cloudinary.search
         .expression(`folder:${folder}/*`)
-        .max_results(500)           // ← passe an, wenn du deutlich mehr Dateien hast → ggf. paginieren
+        .max_results(500)
         .execute({ resource_type: "raw" });
 
-      match = result.resources.find(file => {
-        const computedId = generateSafeId(file.public_id);
-        return computedId === safeId;
-      });
-
-      if (match) break;  // gefunden → raus aus der Schleife
+      match = result.resources.find(file => generateSafeId(file.public_id) === safeId);
+      if (match) break;
     }
 
     if (!match) {
       return res.status(404).json({ success: false, message: "Datei nicht gefunden" });
     }
 
-    // Optional: erzwinge Download + schöner Dateiname
-    const originalName = match.filename || "dokument.pdf";
-    const downloadUrl = cloudinary.url(match.public_id, {
+    const fileUrl = cloudinary.url(match.public_id, {
       resource_type: "raw",
       secure: true,
-      attachment: true,                    // ← erzwingt Download-Dialog
-      attachment: `${originalName}_anmeldung.pdf`
     });
 
-    res.redirect(302, downloadUrl);
+    const fetch = (await import("node-fetch")).default;
+    const upstream = await fetch(fileUrl);
+    if (!upstream.ok) throw new Error("Cloudinary fetch fehlgeschlagen");
+
+    const baseName = (match.filename || "anmeldung").replace(/\.[^/.]+$/, "");
+    const filename = `${baseName}_anmeldung.pdf`;
+
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+    upstream.body.pipe(res);
+
   } catch (err) {
     console.error("Download-Fehler:", err);
     res.status(500).json({ success: false, message: "Interner Fehler beim Download" });
@@ -954,39 +952,39 @@ app.get("/cloud/api/raw/:safeId", async (req, res) => {
 app.get("/cloud/api/download/:safeId", async (req, res) => {
   const { safeId } = req.params;
 
-try {
-  const result = await cloudinary.search
-    .expression(`folder:geedscloud/*`)
-    .max_results(500)
-    .execute();
+  try {
+    const result = await cloudinary.search
+      .expression(`folder:geedscloud/*`)
+      .max_results(500)
+      .execute();
 
-  const match = result.resources.find(file => {
-    return generateSafeId(file.public_id) === safeId;
-  });
+    const match = result.resources.find(file => generateSafeId(file.public_id) === safeId);
 
-  if (!match) {
-    return res.status(404).json({
-      success: false,
-      message: "Datei nicht gefunden"
+    if (!match) {
+      return res.status(404).json({ success: false, message: "Datei nicht gefunden" });
+    }
+
+    const fileUrl = cloudinary.url(match.public_id, {
+      resource_type: match.resource_type,
+      secure: true,
     });
+
+    const fetch = (await import("node-fetch")).default;
+    const upstream = await fetch(fileUrl);
+    if (!upstream.ok) throw new Error("Cloudinary fetch fehlgeschlagen");
+
+    const baseName = (match.filename || "dokument").replace(/\.[^/.]+$/, "");
+    const ext = match.format || "pdf";
+    const filename = `${baseName}.${ext}`;
+
+    res.setHeader("Content-Type", `application/${ext === "pdf" ? "pdf" : "octet-stream"}`);
+    res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+    upstream.body.pipe(res);
+
+  } catch (err) {
+    console.error("Download-Fehler:", err);
+    res.status(500).json({ success: false, message: "Interner Fehler beim Download" });
   }
-
-  const baseName = (match.filename || "dokument").replace(/\.[^/.]+$/g, "");
-
-  const downloadUrl = cloudinary.url(match.public_id, {
-    resource_type: match.resource_type,
-    secure: true,
-    attachment: baseName
-  });
-
-  return res.redirect(downloadUrl);
-} catch (err) {
-  console.error("Download-Fehler:", err);
-  return res.status(500).json({
-    success: false,
-    message: "Interner Fehler beim Download"
-  });
-}
 });
 
 // Fallback root
