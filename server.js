@@ -21,6 +21,9 @@ app.use(express.static("public"));
 
 const stripe = require("stripe")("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");
 
+
+const HF_TOKEN = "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"; // Set this in your .env file
+const MODEL_URL = "https://api-inference.huggingface.co/models/facebook/mms-tts-eng";
 const tokenCache = new Map();
 
 app.post("/geeds/api/checkout", async (req, res) => {
@@ -320,6 +323,36 @@ app.get("/download-proxy/:folder/:publicId", async (req, res) => {
   }
 });
 
+app.post('/speak', async (req, res) => {
+    try {
+        const { text } = req.body;
+
+        const response = await fetch(MODEL_URL, {
+            headers: { Authorization: `Bearer ${HF_TOKEN}` },
+            method: "POST",
+            body: JSON.stringify({ inputs: text }),
+        });
+
+        if (!response.ok) {
+            const error = await response.text();
+            return res.status(response.status).send(error);
+        }
+
+        // Get the audio data as a buffer
+        const buffer = await response.arrayBuffer();
+        
+        // Tell the browser this is an audio file
+        res.set({
+            'Content-Type': 'audio/mpeg',
+            'Content-Length': buffer.byteLength
+        });
+
+        res.send(Buffer.from(buffer));
+    } catch (err) {
+        console.error(err);
+        res.status(500).send("Internal Server Error");
+    }
+});
 
 // ===== Upload-Endpoint: PDF empfangen und zu Cloudinary hochladen =====
 // Wir speichern PDFs als "raw" und als "authenticated" (damit private_download_url funktioniert)
