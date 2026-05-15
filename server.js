@@ -329,7 +329,7 @@ app.post('/speak', async (req, res) => {
     try {
         // MUST BE THE FULL HUGGING FACE URL
         const response = await fetch(
-            "https://api-inference.huggingface.co/models/facebook/mms-tts-eng",
+            "https://api-inference.huggingface.co/models/espnet/kan-bayashi_ljspeech_vits",
             {
                 headers: { 
                     Authorization: `Bearer ${HF_TOKEN}`, // Use your actual token variable
