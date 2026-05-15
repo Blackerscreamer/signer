@@ -324,32 +324,34 @@ app.get("/download-proxy/:folder/:publicId", async (req, res) => {
 });
 
 app.post('/speak', async (req, res) => {
-    try {
-        const { text } = req.body;
+    const { text } = req.body;
 
-        const response = await fetch(MODEL_URL, {
-            headers: { Authorization: `Bearer ${HF_TOKEN}` },
-            method: "POST",
-            body: JSON.stringify({ inputs: text }),
-        });
+    try {
+        // MUST BE THE FULL HUGGING FACE URL
+        const response = await fetch(
+            "https://api-inference.huggingface.co/models/facebook/mms-tts-eng",
+            {
+                headers: { 
+                    Authorization: `Bearer ${HF_TOKEN}`, // Use your actual token variable
+                    "Content-Type": "application/json" 
+                },
+                method: "POST",
+                body: JSON.stringify({ inputs: text }),
+            }
+        );
 
         if (!response.ok) {
-            const error = await response.text();
-            return res.status(response.status).send(error);
+            const errorText = await response.text();
+            return res.status(response.status).send(errorText);
         }
 
-        // Get the audio data as a buffer
+        // Get the audio data as an ArrayBuffer and send it back
         const buffer = await response.arrayBuffer();
-        
-        // Tell the browser this is an audio file
-        res.set({
-            'Content-Type': 'audio/mpeg',
-            'Content-Length': buffer.byteLength
-        });
-
+        res.set('Content-Type', 'audio/mpeg');
         res.send(Buffer.from(buffer));
-    } catch (err) {
-        console.error(err);
+
+    } catch (error) {
+        console.error(error);
         res.status(500).send("Internal Server Error");
     }
 });
