@@ -49,6 +49,7 @@ app.post("/geeds/api/checkout", async (req, res) => {
     const session = await stripe.checkout.sessions.create({
       line_items: line_items,
       mode: 'payment',
+      allow_promotion_codes: true,
       payment_method_types: ["card", "paypal"],
       shipping_address_collection: {
         allowed_countries: ["DE", "AT", "CH"]
