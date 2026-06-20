@@ -871,15 +871,16 @@ app.post("/api/save-saveNewUser-user", async (req, res) => {
 });
 
 // _________________ GEEDS CLOUD ___________________
-
 let userData = {
   username: "geedsadmin",
   password: "geeds123",
 };
 
+// ===============================
 // LOGIN
-app.get("/login", (req, res) => {
-  const { user, pass } = req.query;
+// ===============================
+app.post("/login", (req, res) => {
+  const { user, pass } = req.body;
 
   if (!user || !pass) {
     return res.status(400).json({ error: "missing" });
@@ -892,79 +893,37 @@ app.get("/login", (req, res) => {
   const deviceId = uid();
 
   const token = jwt.sign(
-    { user: userData.username, deviceId },
+    { user, deviceId },
     "supersecret",
     { expiresIn: "7d" }
   );
 
-  sessions.set(token, {
-    user: userData.username,
-    deviceId,
-    createdAt: Date.now(),
-  });
+  sessions.set(token, { user, deviceId });
 
-  if (!devices.has(userData.username)) {
-    devices.set(userData.username, []);
-  }
+  if (!devices.has(user)) devices.set(user, []);
+  devices.get(user).push({ deviceId, ip: req.ip });
 
-  devices.get(userData.username).push({
-    deviceId,
-    ip: req.ip,
-    lastSeen: Date.now(),
-  });
-
-  res.json({ key: token, session: token });
+  res.json({ key: token });
 });
 
-
-app.post("/changeUsername", (req, res) => {
-  const user = getUser(req);
-  if (!user) return res.status(401).json({ error: "unauthorized" });
-
-  const { newUsername } = req.body;
-
-  if (!newUsername || newUsername.length < 3) {
-    return res.status(400).json({ error: "invalid username" });
-  }
-
-  userData.username = newUsername;
-
-  res.json({ ok: true, username: newUsername });
-});
-
-app.post("/changePassword", (req, res) => {
-  const user = getUser(req);
-  if (!user) return res.status(401).json({ error: "unauthorized" });
-
-  const { oldPassword, newPassword } = req.body;
-
-  if (oldPassword !== userData.password) {
-    return res.status(403).json({ error: "wrong password" });
-  }
-
-  if (!newPassword || newPassword.length < 4) {
-    return res.status(400).json({ error: "weak password" });
-  }
-
-  userData.password = newPassword;
-
-  res.json({ ok: true });
-});
+// ===============================
 // ME
+// ===============================
 app.get("/me", (req, res) => {
   const token = req.query.key;
   if (!token) return res.status(401).json({ ok: false });
 
   try {
     const data = jwt.verify(token, "supersecret");
-    res.json({ ok: true, user: data.user, id: data.id });
+    res.json({ ok: true, user: data.user });
   } catch {
     res.status(401).json({ ok: false });
   }
 });
 
-
+// ===============================
 // LOGOUT
+// ===============================
 app.post("/logout", (req, res) => {
   const auth = req.headers.authorization;
   if (!auth) return res.status(401).json({ error: "unauthorized" });
@@ -978,10 +937,8 @@ app.post("/logout", (req, res) => {
     return res.status(401).json({ error: "invalid token" });
   }
 
-  // remove session
   sessions.delete(token);
 
-  // remove device
   const list = devices.get(user.user) || [];
   devices.set(
     user.user,
@@ -991,7 +948,9 @@ app.post("/logout", (req, res) => {
   res.json({ ok: true });
 });
 
+// ===============================
 // DEVICES
+// ===============================
 app.get("/devices", (req, res) => {
   const user = getUser(req);
   if (!user) return res.status(401).json({ error: "unauthorized" });
@@ -1000,9 +959,8 @@ app.get("/devices", (req, res) => {
 });
 
 // ===============================
-// FILE SYSTEM
+// UPLOAD
 // ===============================
-
 app.post("/upload", upload.single("file"), async (req, res) => {
   const user = getUser(req);
   if (!user) return res.status(401).json({ error: "unauthorized" });
@@ -1026,9 +984,12 @@ app.post("/upload", upload.single("file"), async (req, res) => {
         name: req.file.originalname,
         path,
         url: result.secure_url,
-        public_id: result.public_id,
+        cloudId: result.public_id,
         size: req.file.size,
         createdAt: Date.now(),
+
+        // 🔥 SINGLE SOURCE OF TRUTH FOR PUBLIC STATE
+        publicId: null,
       };
 
       if (!files.has(user.user)) files.set(user.user, []);
@@ -1041,38 +1002,35 @@ app.post("/upload", upload.single("file"), async (req, res) => {
   bufferStream.pipe(uploadStream);
 });
 
-// LIST FILES
+// ===============================
+// PARSE (PRIVATE + PUBLIC)
+// ===============================
 app.get("/parse", (req, res) => {
   const user = getUser(req);
   if (!user) return res.status(401).json({ error: "unauthorized" });
 
+  const type = req.query.type || "private";
   const path = req.query.path || "/";
 
   const userFiles = files.get(user.user) || [];
   const userFolders = folders.get(user.user) || [];
 
-  // files in current path
+  // PUBLIC VIEW
+  if (type === "public") {
+    return res.json({
+      files: userFiles.filter(f => f.publicId),
+      folders: [],
+    });
+  }
+
+  // PRIVATE VIEW
   const filteredFiles = userFiles.filter(
     f => (f.path || "/") === path
   );
 
-  // folders in current path + SIZE CALC
-  const filteredFolders = userFolders
-    .filter(f => (f.parentPath || "/") === path)
-    .map(folder => {
-      const folderPath =
-        folder.parentPath === "/"
-          ? `/${folder.name}`
-          : `${folder.parentPath}/${folder.name}`;
-
-      const size = getFolderSize(folderPath, userFiles, userFolders);
-
-      return {
-        ...folder,
-        size,
-        sizeMB: size / (1024 * 1024),
-      };
-    });
+  const filteredFolders = userFolders.filter(
+    f => (f.parentPath || "/") === path
+  );
 
   res.json({
     files: filteredFiles,
@@ -1080,69 +1038,82 @@ app.get("/parse", (req, res) => {
   });
 });
 
-app.get("/checkpublickid", (req, res) => {
-  const { id } = req.query;
-
-  if (!id) {
-    return res.status(400).json({ ok: false, error: "missing id" });
-  }
-
-  const file = publicFiles.get(id);
-
-  if (!file) {
-    return res.status(404).json({ ok: false, error: "invalid public id" });
-  }
-
-  res.json({
-    ok: true,
-    file,
-  });
-});
-
-// DOWNLOAD
-app.get("/file", async (req, res) => {
-  const user = getUser(req);
-  if (!user) return res.status(401).send("unauthorized");
-
-  const id = req.query.id;
-
-  const userFiles = files.get(user.id) || [];
-  const file = userFiles.find(f => f.id === id);
-
-  if (!file) return res.status(404).send("not found");
-
-  const fetch = (await import("node-fetch")).default;
-  const r = await fetch(file.url);
-
-  res.setHeader("Content-Disposition", `attachment; filename="${file.name}"`);
-  r.body.pipe(res);
-});
-
-app.post("/newFolder", (req, res) => {
+// ===============================
+// PUBLISH SYSTEM (FIXED)
+// ===============================
+app.post("/publish", (req, res) => {
   const user = getUser(req);
   if (!user) return res.status(401).json({ error: "unauthorized" });
 
-  const { name, parentPath } = req.body;
+  const { fileId } = req.body;
 
-  if (!name) {
-    return res.status(400).json({ error: "missing name" });
+  const userFiles = files.get(user.user) || [];
+  const file = userFiles.find(f => f.id === fileId);
+
+  if (!file) return res.status(404).json({ error: "not found" });
+
+  // already published → return same id
+  if (file.publicId) {
+    return res.json({
+      id: file.publicId,
+      url: `/public/share/${file.publicId}`,
+    });
   }
 
-  const folder = {
-    id: uid(),
-    name,
-    parentPath: parentPath || "/",
-    user: user.user,
-    createdAt: Date.now(),
-  };
+  const publicId = uid();
+  file.publicId = publicId;
 
-  if (!folders.has(user.user)) folders.set(user.user, []);
-  folders.get(user.user).push(folder);
-
-  res.json(folder);
+  res.json({
+    id: publicId,
+    url: `/public/share/${publicId}`,
+  });
 });
 
-// DELETE
+// ===============================
+// UNPUBLISH
+// ===============================
+app.post("/unpublish", (req, res) => {
+  const user = getUser(req);
+  if (!user) return res.status(401).json({ error: "unauthorized" });
+
+  const publicId = req.body.publicId || req.body.id;
+
+  const userFiles = files.get(user.user) || [];
+  const file = userFiles.find(f => f.publicId === publicId);
+
+  if (!file) {
+    return res.status(404).json({ error: "not found" });
+  }
+
+  file.publicId = null;
+
+  res.json({ ok: true });
+});
+
+// ===============================
+// PUBLIC CHECK
+// ===============================
+app.get("/checkpublic", (req, res) => {
+  const { id } = req.query;
+
+  if (!id) {
+    return res.status(400).json({ error: "missing id" });
+  }
+
+  for (const userFiles of files.values()) {
+    const file = userFiles.find(f => f.publicId === id);
+
+    if (file) {
+      return res.json(file);
+    }
+  }
+
+  res.status(404).json({ error: "not found" });
+});
+
+// ===============================
+// DELETE FILE
+// ===============================
 app.delete("/file", (req, res) => {
   const user = getUser(req);
   if (!user) return res.status(401).json({ error: "unauthorized" });
@@ -1157,27 +1128,9 @@ app.delete("/file", (req, res) => {
   res.json({ ok: true });
 });
 
-app.post("/unpublish", (req, res) => {
-  const user = getUser(req);
-  if (!user) return res.status(401).json({ error: "unauthorized" });
-
-  const publicId = req.body.publicId || req.body.id;
-
-  const file = publicFiles.get(publicId);
-
-  if (!file) {
-    return res.status(404).json({ error: "not found" });
-  }
-
-  if (file.owner !== user.user) {
-    return res.status(403).json({ error: "forbidden" });
-  }
-
-  publicFiles.delete(publicId);
-
-  res.json({ ok: true });
-});
-
+// ===============================
+// MOVE
+// ===============================
 app.post("/move", (req, res) => {
   const user = getUser(req);
   if (!user) return res.status(401).json({ error: "unauthorized" });
@@ -1194,7 +1147,9 @@ app.post("/move", (req, res) => {
   res.json({ ok: true });
 });
 
+// ===============================
 // RENAME
+// ===============================
 app.post("/rename", (req, res) => {
   const user = getUser(req);
   if (!user) return res.status(401).json({ error: "unauthorized" });
@@ -1214,8 +1169,7 @@ app.post("/rename", (req, res) => {
 // ===============================
 // FOLDERS
 // ===============================
-
-app.post("/folder/create", (req, res) => {
+app.post("/newFolder", (req, res) => {
   const user = getUser(req);
   if (!user) return res.status(401).json({ error: "unauthorized" });
 
@@ -1225,11 +1179,12 @@ app.post("/folder/create", (req, res) => {
     id: uid(),
     name,
     parentPath: parentPath || "/",
-    userId: user.id,
+    user: user.user,
+    createdAt: Date.now(),
   };
 
-  if (!folders.has(user.id)) folders.set(user.id, []);
-  folders.get(user.id).push(folder);
+  if (!folders.has(user.user)) folders.set(user.user, []);
+  folders.get(user.user).push(folder);
 
   res.json(folder);
 });
@@ -1238,161 +1193,25 @@ app.get("/folders", (req, res) => {
   const user = getUser(req);
   if (!user) return res.status(401).json({ error: "unauthorized" });
 
-  res.json(folders.get(user.id) || []);
-});
-
-// ===============================
-// PUBLIC
-// ===============================
-
-app.post("/publish", (req, res) => {
-  const user = getUser(req);
-  if (!user) return res.status(401).json({ error: "unauthorized" });
-
-  const { fileId } = req.body;
-
-  const userFiles = files.get(user.user) || [];
-  const file = userFiles.find(f => f.id === fileId);
-
-  if (!file) return res.status(404).json({ error: "not found" });
-
-  // prevent duplicates
-  const already = [...publicFiles.values()].find(p => p.fileId === fileId);
-  if (already) {
-    return res.json({
-      id: already.publicId,
-      url: `/public/share/${already.publicId}`,
-    });
-  }
-
-  const publicId = uid();
-
-  const publicFile = {
-    publicId,
-    fileId: file.id,
-    owner: user.user,
-    name: file.name,
-    url: file.url,
-    size: file.size,
-    path: file.path,
-    createdAt: file.createdAt,
-    publishedAt: Date.now(),
-  };
-
-  publicFiles.set(publicId, publicFile);
-
-  return res.json({
-    id: publicId,
-    url: `/public/share/${publicId}`,
-  });
-});
-
-app.get("/public/list", (req, res) => {
-  const list = [...publicFiles.values()];
-
-  res.json({
-    items: list.map(item => ({
-      publicId: item.publicId,
-      fileId: item.fileId,
-      name: item.name,
-      url: item.url,
-      size: item.size,
-      path: item.path,
-      owner: item.owner,
-      publishedAt: item.publishedAt,
-    })),
-  });
-});
-
-app.get("/checkpublic", (req, res) => {
-  const file = publicFiles.get(req.query.id);
-
-  if (!file) {
-    return res.status(404).json({ error: "invalid" });
-  }
-
-  res.json(file);
+  res.json(folders.get(user.user) || []);
 });
 
 // ===============================
 // STORAGE
 // ===============================
-
 app.get("/storage", (req, res) => {
   const user = getUser(req);
   if (!user) return res.status(401).json({ error: "unauthorized" });
 
-  const userFiles = files.get(user.id) || [];
+  const userFiles = files.get(user.user) || [];
 
   const used = userFiles.reduce((a, b) => a + (b.size || 0), 0);
 
   res.json({
     used,
     limit: 2 * 1024 * 1024 * 1024,
-    files: userFiles.sort((a, b) => b.size - a.size),
   });
 });
-
-app.get("/getStorage", (req, res) => {
-  const user = getUser(req);
-  if (!user) return res.status(401).json({ error: "unauthorized" });
-
-  const userFiles = files.get(user.user) || [];
-  const userFolders = folders.get(user.user) || [];
-
-  const limit = 2 * 1024 * 1024 * 1024;
-
-  // TOTAL USED
-  const usedBytes = userFiles.reduce((sum, f) => sum + (f.size || 0), 0);
-
-  // TOP 5 BIGGEST FILES
-  const top5Files = [...userFiles]
-    .sort((a, b) => (b.size || 0) - (a.size || 0))
-    .slice(0, 5)
-    .map(f => ({
-      id: f.id,
-      name: f.name,
-      path: f.path,
-      size: f.size || 0,
-      sizeMB: ((f.size || 0) / (1024 * 1024)).toFixed(2),
-    }));
-
-  res.json({
-    usedBytes,
-    usedGB: usedBytes / (1024 * 1024 * 1024),
-    freeBytes: limit - usedBytes,
-    freeGB: (limit - usedBytes) / (1024 * 1024 * 1024),
-    percentUsed: (usedBytes / limit) * 100,
-    percentFree: 100 - (usedBytes / limit) * 100,
-    fileCount: userFiles.length,
-    top5Files,
-  });
-});
-
-function getFolderSize(folderPath, files, folders) {
-  let size = 0;
-
-  // add files in this folder
-  for (const f of files) {
-    if ((f.path || "/") === folderPath) {
-      size += f.size || 0;
-    }
-  }
-
-  // add subfolders recursively
-  for (const folder of folders) {
-    const fullPath = folder.parentPath === "/" 
-      ? `/${folder.name}` 
-      : `${folder.parentPath}/${folder.name}`;
-
-    if (folder.parentPath === folderPath) {
-      size += getFolderSize(fullPath, files, folders);
-    }
-  }
-
-  return size;
-}
-
 
 // Fallback root
 app.get("/", (req, res) => {
