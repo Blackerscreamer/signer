@@ -1257,24 +1257,30 @@ app.post("/publish", (req, res) => {
   if (!user) return res.status(401).json({ error: "unauthorized" });
 
   const { fileId } = req.body;
-
+  
   const userFiles = files.get(user.user) || [];
   const file = userFiles.find(f => f.id === fileId);
-
+  
   if (!file) return res.status(404).json({ error: "not found" });
-
-  const id = uid();
+  if ([...publicFiles.values()].some(f => f.id === fileId)) {
+  return res.status(409).json({ error: "already published" });
+}
+  // IMPORTANT: clone file (prevents stale reference bugs)
+  const publicId = uid();
 
   const publicFile = {
-    id,
     ...file,
-    owner: user.user,
+    publicId,
     publishedAt: Date.now(),
+    owner: user.user,
   };
 
-  publicFiles.set(id, publicFile);
+  publicFiles.set(publicId, publicFile);
 
-  res.json({ id });
+  res.json({
+    id: publicId,
+    url: `/public/share/${publicId}`,
+  });
 });
 
 app.get("/public/list", (req, res) => {
