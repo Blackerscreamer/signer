@@ -1063,6 +1063,69 @@ app.get("/file", async (req, res) => {
   r.body.pipe(res);
 });
 
+app.post("/upload", upload.single("file"), async (req, res) => {
+  const user = getUser(req);
+  if (!user) return res.status(401).json({ error: "unauthorized" });
+
+  const path = req.body.path || "/";
+
+  const bufferStream = new stream.PassThrough();
+  bufferStream.end(req.file.buffer);
+
+  const uploadStream = cloudinary.uploader.upload_stream(
+    {
+      resource_type: "auto",
+      folder: `drive/${user.user}${path}`, // sauber pro user + folder
+    },
+    (err, result) => {
+      if (err) return res.status(500).json({ error: "cloud error" });
+
+      const file = {
+        id: uid(),
+        user: user.user,
+        name: req.file.originalname,
+        path,
+        url: result.secure_url,
+        public_id: result.public_id,
+        size: req.file.size,
+        createdAt: Date.now(),
+      };
+
+      if (!files.has(user.user)) files.set(user.user, []);
+      files.get(user.user).push(file);
+
+      res.json(file);
+    }
+  );
+
+  bufferStream.pipe(uploadStream);
+});
+
+app.post("/newFolder", (req, res) => {
+  const user = getUser(req);
+  if (!user) return res.status(401).json({ error: "unauthorized" });
+
+  const { name, parentPath } = req.body;
+
+  if (!name) {
+    return res.status(400).json({ error: "missing name" });
+  }
+
+  const folder = {
+    id: uid(),
+    name,
+    parentPath: parentPath || "/",
+    user: user.user,
+    createdAt: Date.now(),
+  };
+
+  if (!folders.has(user.user)) folders.set(user.user, []);
+  folders.get(user.user).push(folder);
+
+  res.json(folder);
+});
+
+
 // DELETE
 app.delete("/file", (req, res) => {
   const user = getUser(req);
