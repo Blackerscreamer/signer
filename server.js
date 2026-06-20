@@ -879,8 +879,8 @@ let userData = {
 // ===============================
 // LOGIN
 // ===============================
-app.post("/login", (req, res) => {
-  const { user, pass } = req.body;
+app.get("/login", (req, res) => {
+  const { user, pass } = req.query;
 
   if (!user || !pass) {
     return res.status(400).json({ error: "missing" });
@@ -893,18 +893,30 @@ app.post("/login", (req, res) => {
   const deviceId = uid();
 
   const token = jwt.sign(
-    { user, deviceId },
+    { user: userData.username, deviceId },
     "supersecret",
     { expiresIn: "7d" }
   );
 
-  sessions.set(token, { user, deviceId });
+  sessions.set(token, {
+    user: userData.username,
+    deviceId,
+    createdAt: Date.now(),
+  });
 
-  if (!devices.has(user)) devices.set(user, []);
-  devices.get(user).push({ deviceId, ip: req.ip });
+  if (!devices.has(userData.username)) {
+    devices.set(userData.username, []);
+  }
 
-  res.json({ key: token });
+  devices.get(userData.username).push({
+    deviceId,
+    ip: req.ip,
+    lastSeen: Date.now(),
+  });
+
+  res.json({ key: token, session: token });
 });
+
 
 // ===============================
 // ME
