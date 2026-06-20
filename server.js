@@ -22,6 +22,22 @@ app.use(express.static("public"));
 const stripe = require("stripe")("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");
 
 const tokenCache = new Map();
+ 
+const fileDB = new Map(); // userId -> files
+
+function getUserId(req) {
+  // nutzt deinen bestehenden JWT oder Session-Fallback
+  const auth = req.headers.authorization;
+  if (!auth) return null;
+
+  try {
+    const jwt = require("jsonwebtoken");
+    const decoded = jwt.verify(auth, "supersecret"); // gleiche secret wie dein system
+    return decoded.id;
+  } catch {
+    return null;
+  }
+}
 
 app.post("/geeds/api/checkout", async (req, res) => {
   try {
@@ -843,7 +859,132 @@ app.post("/api/save-saveNewUser-user", async (req, res) => {
   }
 });
 
-// _________________
+// _________________ GEEDS CLOUD ___________________
+
+app.post("/upload", upload.single("file"), async (req, res) => {
+  try {
+    const userId = getUserId(req);
+    if (!userId) return res.status(401).json({ error: "Unauthorized" });
+
+    if (!req.file) return res.status(400).json({ error: "No file" });
+
+    const path = req.body.path || "/";
+
+    const bufferStream = new stream.PassThrough();
+    bufferStream.end(req.file.buffer);
+
+    const uploadStream = cloudinary.uploader.upload_stream(
+      {
+        resource_type: "auto",
+        folder: `geeds/${userId}`,
+      },
+      (error, result) => {
+        if (error) {
+          return res.status(500).json({ error: "Cloud upload failed" });
+        }
+
+        const file = {
+          id: crypto.randomUUID(),
+          userId,
+          name: req.file.originalname,
+          path,
+          size: req.file.size,
+          url: result.secure_url,
+          createdAt: Date.now(),
+        };
+
+        if (!fileDB.has(userId)) fileDB.set(userId, []);
+        fileDB.get(userId).push(file);
+
+        res.json(file);
+      }
+    );
+
+    bufferStream.pipe(uploadStream);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Upload error" });
+  }
+});
+
+app.get("/parse", (req, res) => {
+  const userId = getUserId(req);
+  if (!userId) return res.status(401).json({ error: "Unauthorized" });
+
+  const path = req.query.path || "/";
+
+  const files = fileDB.get(userId) || [];
+
+  const filtered = files.filter(f => f.path === path);
+
+  res.json(filtered);
+});
+
+app.get("/file", async (req, res) => {
+  const userId = getUserId(req);
+  if (!userId) return res.status(401).send("Unauthorized");
+
+  const { id } = req.query;
+
+  const files = fileDB.get(userId) || [];
+  const file = files.find(f => f.id === id);
+
+  if (!file) return res.status(404).send("Not found");
+
+  const fetch = (await import("node-fetch")).default;
+  const response = await fetch(file.url);
+
+  if (!response.ok) return res.status(500).send("Cloud error");
+
+  res.setHeader("Content-Disposition", `attachment; filename="${file.name}"`);
+  res.setHeader("Content-Type", "application/octet-stream");
+
+  response.body.pipe(res);
+});
+
+const publicDB = new Map(); // publicId -> file
+
+app.post("/publish", (req, res) => {
+  const userId = getUserId(req);
+  if (!userId) return res.status(401).json({ error: "Unauthorized" });
+
+  const { path } = req.query;
+
+  const files = fileDB.get(userId) || [];
+  const file = files.find(f => f.path === path);
+
+  if (!file) return res.status(404).json({ error: "Not found" });
+
+  const publicId = crypto.randomUUID();
+
+  publicDB.set(publicId, file);
+
+  res.json({ id: publicId });
+});
+
+app.get("/checkpublickid", (req, res) => {
+  const file = publicDB.get(req.query.id);
+
+  if (!file) return res.status(404).json({ error: "Invalid public id" });
+
+  res.json(file);
+});
+
+app.get("/getStorage", (req, res) => {
+  const userId = getUserId(req);
+  if (!userId) return res.status(401).json({ error: "Unauthorized" });
+
+  const files = fileDB.get(userId) || [];
+
+  const used = files.reduce((sum, f) => sum + (f.size || 0), 0);
+
+  res.json({
+    used,
+    limit: 2 * 1024 * 1024 * 1024,
+    files: files.sort((a, b) => b.size - a.size),
+  });
+});
+
 
 
 // Fallback root
