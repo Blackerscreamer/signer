@@ -1015,6 +1015,24 @@ const uploadStream = cloudinary.uploader.upload_stream(
   bufferStream.pipe(uploadStream);
 });
 
+app.get("/files", (req, res) => {
+  const user = getUser(req);
+  if (!user) return res.status(401).json({ error: "unauthorized" });
+
+  const { id } = req.query;
+  if (!id) return res.status(400).json({ error: "missing id" });
+
+  const userFiles = files.get(user.user) || [];
+
+  const file = userFiles.find(f => f.id === id);
+
+  if (!file) {
+    return res.status(404).json({ error: "file not found" });
+  }
+
+  res.json(file);
+});
+
 // ===============================
 // PARSE (PRIVATE + PUBLIC)
 // ===============================
