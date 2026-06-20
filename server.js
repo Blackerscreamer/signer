@@ -970,12 +970,13 @@ app.post("/upload", upload.single("file"), async (req, res) => {
   const bufferStream = new stream.PassThrough();
   bufferStream.end(req.file.buffer);
 
-  const uploadStream = cloudinary.uploader.upload_stream(
-    {
-      resource_type: "auto",
-      folder: `drive/${user.user}${path}`,
-    },
-    (err, result) => {
+const uploadStream = cloudinary.uploader.upload_stream(
+  {
+    resource_type: req.file.mimetype === "application/pdf" ? "raw" : "auto",
+    folder: `drive/${user.user}${path}`,
+    access_mode: "public", // 👈 wichtig
+  },
+  (err, result) => {
       if (err) return res.status(500).json({ error: "cloud error" });
 
       const file = {
