@@ -1080,7 +1080,10 @@ app.post("/unpublish", (req, res) => {
 
   const userFiles = files.get(user.user) || [];
   const file = userFiles.find(f => f.publicId === publicId);
-
+  console.log("USER:", user);
+console.log("USER KEY:", user?.user);
+console.log("ALL KEYS:", [...files.keys()]);
+console.log("FILES IN USER SLOT:", files.get(user?.user));
   if (!file) {
     return res.status(404).json({ error: "not found" });
   }
