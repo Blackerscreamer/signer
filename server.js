@@ -963,6 +963,7 @@ app.get("/me", (req, res) => {
   }
 });
 
+
 // LOGOUT
 app.post("/logout", (req, res) => {
   const auth = req.headers.authorization;
@@ -1045,8 +1046,23 @@ app.get("/parse", (req, res) => {
   const user = getUser(req);
   if (!user) return res.status(401).json({ error: "unauthorized" });
 
+  const type = req.query.type || "private";
   const path = req.query.path || "/";
 
+  // PUBLIC MODE
+  if (type === "public") {
+    const publicList = [...publicFiles.entries()].map(([id, file]) => ({
+      id,
+      ...file,
+    }));
+
+    return res.json({
+      type: "public",
+      files: publicList,
+    });
+  }
+
+  // PRIVATE MODE (default)
   const userFiles = (files.get(user.user) || []).filter(
     f => (f.path || "/") === path
   );
@@ -1056,8 +1072,34 @@ app.get("/parse", (req, res) => {
   );
 
   res.json({
+    type: "private",
     files: userFiles,
     folders: userFolders,
+  });
+});
+
+app.get("/checkpublickid", (req, res) => {
+  const { id } = req.query;
+
+  if (!id) {
+    return res.status(400).json({
+      ok: false,
+      error: "missing id",
+    });
+  }
+
+  const file = publicFiles.get(id);
+
+  if (!file) {
+    return res.status(404).json({
+      ok: false,
+      error: "invalid public id",
+    });
+  }
+
+  res.json({
+    ok: true,
+    file,
   });
 });
 
@@ -1193,24 +1235,40 @@ app.post("/publish", (req, res) => {
 
   const { fileId } = req.body;
 
-  const userFiles = files.get(user.id) || [];
+  const userFiles = files.get(user.user) || [];
   const file = userFiles.find(f => f.id === fileId);
 
   if (!file) return res.status(404).json({ error: "not found" });
 
   const id = uid();
-  publicFiles.set(id, file);
+
+  const publicFile = {
+    id,
+    ...file,
+    owner: user.user,
+    publishedAt: Date.now(),
+  };
+
+  publicFiles.set(id, publicFile);
 
   res.json({ id });
 });
 
 app.get("/public/list", (req, res) => {
-  res.json([...publicFiles.entries()].map(([id, f]) => ({ id, ...f })));
+  res.json(
+    [...publicFiles.entries()].map(([id, file]) => ({
+      id,
+      ...file,
+    }))
+  );
 });
 
 app.get("/checkpublic", (req, res) => {
   const file = publicFiles.get(req.query.id);
-  if (!file) return res.status(404).json({ error: "invalid" });
+
+  if (!file) {
+    return res.status(404).json({ error: "invalid" });
+  }
 
   res.json(file);
 });
