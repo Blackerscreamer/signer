@@ -21,9 +21,6 @@ app.use(express.static("public"));
 
 const stripe = require("stripe")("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");
 
-
-const HF_TOKEN = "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"; // Set this in your .env file
-const MODEL_URL = "https://api-inference.huggingface.co/models/facebook/mms-tts-eng";
 const tokenCache = new Map();
 
 app.post("/geeds/api/checkout", async (req, res) => {
@@ -324,38 +321,6 @@ app.get("/download-proxy/:folder/:publicId", async (req, res) => {
   }
 });
 
-app.post('/speak', async (req, res) => {
-    const { text } = req.body;
-
-    try {
-        // MUST BE THE FULL HUGGING FACE URL
-        const response = await fetch(
-            "https://api-inference.huggingface.co/models/espnet/kan-bayashi_ljspeech_vits",
-            {
-                headers: { 
-                    Authorization: `Bearer ${HF_TOKEN}`, // Use your actual token variable
-                    "Content-Type": "application/json" 
-                },
-                method: "POST",
-                body: JSON.stringify({ inputs: text }),
-            }
-        );
-
-        if (!response.ok) {
-            const errorText = await response.text();
-            return res.status(response.status).send(errorText);
-        }
-
-        // Get the audio data as an ArrayBuffer and send it back
-        const buffer = await response.arrayBuffer();
-        res.set('Content-Type', 'audio/mpeg');
-        res.send(Buffer.from(buffer));
-
-    } catch (error) {
-        console.error(error);
-        res.status(500).send("Internal Server Error");
-    }
-});
 
 // ===== Upload-Endpoint: PDF empfangen und zu Cloudinary hochladen =====
 // Wir speichern PDFs als "raw" und als "authenticated" (damit private_download_url funktioniert)
@@ -542,7 +507,7 @@ app.get("/pdf/raw/:safeId", async (req, res) => {
 
 const activeUsers = new Map();      // userId → { lastActive: Date, ... }
 const activityLog = [];             // { date: "2026-02-18", count: number }
-
+if (activityLog.length > 2000) activityLog.shift();
 // Hilfsfunktion: aktuelle aktive User (letzte 5 Minuten als "online")
 function getCurrentOnline() {
   const now = Date.now();
@@ -642,30 +607,6 @@ app.post("/admin/u/0/activity/", (req, res) => {
     res.status(500).json({ ok: false, error: "Internal server error" });
   }
 });
-
-let CloudToken;
-
-app.get("/cloud/api/files/getCode", (req, res) => {
-  const p = req.query.p;
-
-  if (p !== "fUfkIUlXVG7j9-Hb-DHEco2EC") {
-    return res.status(403).json({
-      ok: false,
-      error: "Wrong Password"
-    });
-  }
-
-  const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-  const bytes = crypto.randomBytes(100);
-
-  CloudToken = Array.from(bytes, b => chars[b % chars.length]).join("");
-
-  return res.status(200).json({
-    ok: true,
-    token: CloudToken
-  });
-});
-
 
 app.post("/api/ferienspass/verifyUser", async (req, res) => {
   try {
@@ -904,124 +845,6 @@ app.post("/api/save-saveNewUser-user", async (req, res) => {
 
 // _________________
 
-
-
-app.get("/cloud/api/files/get/:token", async (req, res) => {
-  const token = req.params.token;
-
-  if (token !== CloudToken) {
-    return res.status(403).json({
-      ok: false,
-      error: "Invalid Token"
-    });
-  }
-
-  try {
-    const result = await cloudinary.search
-      .expression(`folder:geedscloud/*`)
-      .sort_by("public_id", "asc")
-      .max_results(100)
-      .execute({ resource_type: "raw" });
-
-    const files = result.resources.map(file => {
-      const safeId = generateSafeId(file.public_id);
-
-      return {
-        id: safeId,
-        filename: file.filename,
-        createdAt: file.created_at || new Date().toISOString(),
-        format: file.format,
-        viewUrl: `https://api.geeds.store/cloud/api/raw/${safeId}`,
-        downloadUrl: `https://api.geeds.store/cloud/api/download/${safeId}`,
-      };
-    });
-
-    res.json({
-      ok: true,
-      files
-    });
-
-  } catch (err) {
-    res.status(500).json({
-      ok: false,
-      error: "Cloudinary error"
-    });
-  }
-});
-
-
-app.get("/cloud/api/raw/:safeId", async (req, res) => {
-  const { safeId } = req.params;
-
-  try {
-    const result = await cloudinary.search
-      .expression(`folder:geedscloud/*`)
-      .max_results(500)
-      .execute();
-
-    const match = result.resources.find(file => {
-      return generateSafeId(file.public_id) === safeId;
-    });
-
-    if (!match) {
-      return res.status(404).json({
-        success: false,
-        message: "Datei nicht gefunden"
-      });
-    }
-
-    const viewUrl = cloudinary.url(match.public_id, {
-      resource_type: match.resource_type,
-      secure: true
-    });
-
-    return res.redirect(302, viewUrl);
-  } catch (err) {
-    console.error("View-Fehler:", err);
-    return res.status(500).json({
-      success: false,
-      message: "Interner Fehler beim Öffnen der Datei"
-    });
-  }
-});
-
-app.get("/cloud/api/download/:safeId", async (req, res) => {
-  const { safeId } = req.params;
-
-  try {
-    const result = await cloudinary.search
-      .expression(`folder:geedscloud/*`)
-      .max_results(500)
-      .execute();
-
-    const match = result.resources.find(file => generateSafeId(file.public_id) === safeId);
-
-    if (!match) {
-      return res.status(404).json({ success: false, message: "Datei nicht gefunden" });
-    }
-
-    const fileUrl = cloudinary.url(match.public_id, {
-      resource_type: match.resource_type,
-      secure: true,
-    });
-
-    const fetch = (await import("node-fetch")).default;
-    const upstream = await fetch(fileUrl);
-    if (!upstream.ok) throw new Error("Cloudinary fetch fehlgeschlagen");
-
-    const baseName = (match.filename || "dokument").replace(/\.[^/.]+$/, "");
-    const ext = match.format || "pdf";
-    const filename = `${baseName}.${ext}`;
-
-    res.setHeader("Content-Type", `application/${ext === "pdf" ? "pdf" : "octet-stream"}`);
-    res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
-    upstream.body.pipe(res);
-
-  } catch (err) {
-    console.error("Download-Fehler:", err);
-    res.status(500).json({ success: false, message: "Interner Fehler beim Download" });
-  }
-});
 
 // Fallback root
 app.get("/", (req, res) => {
