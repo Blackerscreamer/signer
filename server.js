@@ -1017,8 +1017,10 @@ app.get("/parse", (req, res) => {
 
   // PUBLIC VIEW
   if (type === "public") {
+    const publicFiles = [...publicFilesMap.values?.() || []]; // falls Map
+
     return res.json({
-      files: userFiles.filter(f => f.publicId),
+      files: publicFiles.filter(f => f.publicId),
       folders: [],
     });
   }
@@ -1028,9 +1030,23 @@ app.get("/parse", (req, res) => {
     f => (f.path || "/") === path
   );
 
-  const filteredFolders = userFolders.filter(
-    f => (f.parentPath || "/") === path
-  );
+  const filteredFolders = userFolders
+    .filter(f => (f.parentPath || "/") === path)
+    .map(folder => {
+      const folderPath =
+        folder.parentPath === "/"
+          ? `/${folder.name}`
+          : `${folder.parentPath}/${folder.name}`;
+
+      const size = getFolderSize(folderPath, userFiles, userFolders);
+
+      return {
+        ...folder,
+        size,
+        sizeMB: size / (1024 * 1024),
+        sizeGB: size / (1024 * 1024 * 1024),
+      };
+    });
 
   res.json({
     files: filteredFiles,
