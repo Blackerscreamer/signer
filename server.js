@@ -1046,35 +1046,37 @@ app.get("/parse", (req, res) => {
   const user = getUser(req);
   if (!user) return res.status(401).json({ error: "unauthorized" });
 
-  const type = req.query.type || "private";
   const path = req.query.path || "/";
 
-  // PUBLIC MODE
-  if (type === "public") {
-    const publicList = [...publicFiles.entries()].map(([id, file]) => ({
-      id,
-      ...file,
-    }));
+  const userFiles = files.get(user.user) || [];
+  const userFolders = folders.get(user.user) || [];
 
-    return res.json({
-      type: "public",
-      files: publicList,
-    });
-  }
-
-  // PRIVATE MODE (default)
-  const userFiles = (files.get(user.user) || []).filter(
+  // files in current path
+  const filteredFiles = userFiles.filter(
     f => (f.path || "/") === path
   );
 
-  const userFolders = (folders.get(user.user) || []).filter(
-    f => (f.parentPath || "/") === path
-  );
+  // folders in current path + SIZE CALC
+  const filteredFolders = userFolders
+    .filter(f => (f.parentPath || "/") === path)
+    .map(folder => {
+      const folderPath =
+        folder.parentPath === "/"
+          ? `/${folder.name}`
+          : `${folder.parentPath}/${folder.name}`;
+
+      const size = getFolderSize(folderPath, userFiles, userFolders);
+
+      return {
+        ...folder,
+        size,
+        sizeMB: size / (1024 * 1024),
+      };
+    });
 
   res.json({
-    type: "private",
-    files: userFiles,
-    folders: userFolders,
+    files: filteredFiles,
+    folders: filteredFolders,
   });
 });
 
@@ -1313,6 +1315,65 @@ app.get("/storage", (req, res) => {
   });
 });
 
+app.get("/getStorage", (req, res) => {
+  const user = getUser(req);
+  if (!user) return res.status(401).json({ error: "unauthorized" });
+
+  const userFiles = files.get(user.user) || [];
+  const userFolders = folders.get(user.user) || [];
+
+  const limit = 2 * 1024 * 1024 * 1024;
+
+  // TOTAL USED
+  const usedBytes = userFiles.reduce((sum, f) => sum + (f.size || 0), 0);
+
+  // TOP 5 BIGGEST FILES
+  const top5Files = [...userFiles]
+    .sort((a, b) => (b.size || 0) - (a.size || 0))
+    .slice(0, 5)
+    .map(f => ({
+      id: f.id,
+      name: f.name,
+      path: f.path,
+      size: f.size || 0,
+      sizeMB: ((f.size || 0) / (1024 * 1024)).toFixed(2),
+    }));
+
+  res.json({
+    usedBytes,
+    usedGB: usedBytes / (1024 * 1024 * 1024),
+    freeBytes: limit - usedBytes,
+    freeGB: (limit - usedBytes) / (1024 * 1024 * 1024),
+    percentUsed: (usedBytes / limit) * 100,
+    percentFree: 100 - (usedBytes / limit) * 100,
+    fileCount: userFiles.length,
+    top5Files,
+  });
+});
+
+function getFolderSize(folderPath, files, folders) {
+  let size = 0;
+
+  // add files in this folder
+  for (const f of files) {
+    if ((f.path || "/") === folderPath) {
+      size += f.size || 0;
+    }
+  }
+
+  // add subfolders recursively
+  for (const folder of folders) {
+    const fullPath = folder.parentPath === "/" 
+      ? `/${folder.name}` 
+      : `${folder.parentPath}/${folder.name}`;
+
+    if (folder.parentPath === folderPath) {
+      size += getFolderSize(fullPath, files, folders);
+    }
+  }
+
+  return size;
+}
 
 
 // Fallback root
