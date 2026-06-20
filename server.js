@@ -1076,15 +1076,24 @@ app.post("/unpublish", (req, res) => {
   const user = getUser(req);
   if (!user) return res.status(401).json({ error: "unauthorized" });
 
-  const publicId = req.body.publicId || req.body.id;
+  const raw = req.body.publicId || req.body.id;
+
+  const publicId =
+    typeof raw === "string" ? raw : raw?.publicId;
+
+  console.log("PUBLIC ID:", publicId);
 
   const userFiles = files.get(user.user) || [];
-  const file = userFiles.find(f => f.publicId === publicId);
-  console.log("USER:", user);
-console.log("USER KEY:", user?.user);
-console.log("ALL KEYS:", [...files.keys()]);
-console.log("FILES IN USER SLOT:", files.get(user?.user));
+
+  const file = userFiles.find(f =>
+    String(f.publicId) === String(publicId)
+  );
+
   if (!file) {
+    console.log("NOT FOUND - DEBUG DUMP:", {
+      publicId,
+      userFiles
+    });
     return res.status(404).json({ error: "not found" });
   }
 
