@@ -1034,14 +1034,19 @@ app.post("/upload", upload.single("file"), async (req, res) => {
 });
 
 // LIST FILES
-app.get("/parse", (req, res) => {
+app.get("/parse", async (req, res) => {
   const user = getUser(req);
   if (!user) return res.status(401).json({ error: "unauthorized" });
 
   const path = req.query.path || "/";
-  const userFiles = files.get(user.id) || [];
 
-  res.json(userFiles.filter(f => f.path === path));
+  const userFiles = (files.get(user.user) || []).filter(f => f.path === path);
+  const userFolders = (folders.get(user.user) || []).filter(f => f.parentPath === path);
+
+  res.json({
+    files: userFiles,
+    folders: userFolders,
+  });
 });
 
 // DOWNLOAD
