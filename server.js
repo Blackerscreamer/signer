@@ -869,7 +869,7 @@ app.post("/api/save-saveNewUser-user", async (req, res) => {
     });
   }
 });
-
+ 
 // _________________ GEEDS CLOUD ___________________
 let userData = {
   username: "geedsadmin",
@@ -1018,13 +1018,19 @@ app.get("/parse", (req, res) => {
 
   // PUBLIC VIEW
   if (type === "public") {
-  const publicFilesList = [...publicFiles.values()];
-
-  return res.json({
-    files: publicFilesList.filter(f => f.publicId),
-    folders: [],
-  });
-}
+    const allFiles = [];
+  
+    for (const userFiles of files.values()) {
+      for (const f of userFiles) {
+        if (f.publicId) allFiles.push(f);
+      }
+    }
+  
+    return res.json({
+      files: allFiles,
+      folders: [],
+    });
+  }
   // PRIVATE VIEW
   const filteredFiles = userFiles.filter(
     f => (f.path || "/") === path
