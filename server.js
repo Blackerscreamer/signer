@@ -1161,6 +1161,27 @@ app.delete("/file", (req, res) => {
   res.json({ ok: true });
 });
 
+app.post("/unpublish", (req, res) => {
+  const user = getUser(req);
+  if (!user) return res.status(401).json({ error: "unauthorized" });
+
+  const { publicId } = req.body;
+
+  const file = publicFiles.get(publicId);
+
+  if (!file) {
+    return res.status(404).json({ error: "not found" });
+  }
+
+  // optional safety check: nur owner darf unpublishen
+  if (file.owner !== user.user) {
+    return res.status(403).json({ error: "forbidden" });
+  }
+
+  publicFiles.delete(publicId);
+
+  res.json({ ok: true });
+});
 
 app.post("/move", (req, res) => {
   const user = getUser(req);
