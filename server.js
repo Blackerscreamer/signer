@@ -10,6 +10,8 @@ const multer = require("multer");
 const cloudinary = require("cloudinary").v2;
 const stream = require("stream");
 const path = require("path");
+const stream = require("stream");
+const jwt = require("jsonwebtoken");
 
 const app = express();
 const upload = multer({ storage: multer.memoryStorage() });
@@ -22,23 +24,30 @@ app.use(express.static("public"));
 const stripe = require("stripe")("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");
 
 const tokenCache = new Map();
- 
-const fileDB = new Map(); // userId -> files
+const users = new Map();
+const sessions = new Map();
+const devices = new Map();
+const files = new Map();
+const folders = new Map();
+const publicFiles = new Map();
 
-function getUserId(req) {
-  // nutzt deinen bestehenden JWT oder Session-Fallback
-  const auth = req.headers.authorization;
-  if (!auth) return null;
+// ===============================
+// HELPERS
+// ===============================
+function uid() {
+  return crypto.randomUUID();
+}
+
+function getUser(req) {
+  const token = req.headers.authorization;
+  if (!token) return null;
 
   try {
-    const jwt = require("jsonwebtoken");
-    const decoded = jwt.verify(auth, "supersecret"); // gleiche secret wie dein system
-    return decoded.id;
+    return jwt.verify(token, "supersecret");
   } catch {
     return null;
   }
 }
-
 app.post("/geeds/api/checkout", async (req, res) => {
   try {
     const { items } = req.body;
@@ -861,127 +870,264 @@ app.post("/api/save-saveNewUser-user", async (req, res) => {
 
 // _________________ GEEDS CLOUD ___________________
 
-app.post("/upload", upload.single("file"), async (req, res) => {
+// LOGIN
+app.get("/login", (req, res) => {
+  const { user, pass } = req.query;
+
+  if (!user || !pass) return res.status(400).json({ error: "missing" });
+
+  const userId = crypto.createHash("sha256").update(user).digest("hex");
+
+  const deviceId = uid();
+
+  const token = jwt.sign(
+    { id: userId, user, deviceId },
+    "supersecret",
+    { expiresIn: "7d" }
+  );
+
+  sessions.set(token, { userId, deviceId, createdAt: Date.now() });
+
+  if (!devices.has(userId)) devices.set(userId, []);
+  devices.get(userId).push({
+    deviceId,
+    ip: req.ip,
+    lastSeen: Date.now(),
+  });
+
+  res.json({ key: token, session: token });
+});
+
+// ME
+app.get("/me", (req, res) => {
+  const token = req.query.key;
+  if (!token) return res.status(401).json({ ok: false });
+
   try {
-    const userId = getUserId(req);
-    if (!userId) return res.status(401).json({ error: "Unauthorized" });
-
-    if (!req.file) return res.status(400).json({ error: "No file" });
-
-    const path = req.body.path || "/";
-
-    const bufferStream = new stream.PassThrough();
-    bufferStream.end(req.file.buffer);
-
-    const uploadStream = cloudinary.uploader.upload_stream(
-      {
-        resource_type: "auto",
-        folder: `geeds/${userId}`,
-      },
-      (error, result) => {
-        if (error) {
-          return res.status(500).json({ error: "Cloud upload failed" });
-        }
-
-        const file = {
-          id: crypto.randomUUID(),
-          userId,
-          name: req.file.originalname,
-          path,
-          size: req.file.size,
-          url: result.secure_url,
-          createdAt: Date.now(),
-        };
-
-        if (!fileDB.has(userId)) fileDB.set(userId, []);
-        fileDB.get(userId).push(file);
-
-        res.json(file);
-      }
-    );
-
-    bufferStream.pipe(uploadStream);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Upload error" });
+    const data = jwt.verify(token, "supersecret");
+    res.json({ ok: true, user: data.user, id: data.id });
+  } catch {
+    res.status(401).json({ ok: false });
   }
 });
 
+// LOGOUT
+app.post("/logout", (req, res) => {
+  const user = getUser(req);
+  if (!user) return res.status(401).json({ error: "unauthorized" });
+
+  sessions.delete(req.headers.authorization);
+
+  res.json({ ok: true });
+});
+
+// DEVICES
+app.get("/devices", (req, res) => {
+  const user = getUser(req);
+  if (!user) return res.status(401).json({ error: "unauthorized" });
+
+  res.json(devices.get(user.id) || []);
+});
+
+// ===============================
+// FILE SYSTEM
+// ===============================
+
+// UPLOAD
+app.post("/upload", upload.single("file"), async (req, res) => {
+  const user = getUser(req);
+  if (!user) return res.status(401).json({ error: "unauthorized" });
+
+  const path = req.body.path || "/";
+
+  const bufferStream = new stream.PassThrough();
+  bufferStream.end(req.file.buffer);
+
+  const uploadStream = cloudinary.uploader.upload_stream(
+    {
+      resource_type: "auto",
+      folder: `drive/${user.id}`,
+    },
+    (err, result) => {
+      if (err) return res.status(500).json({ error: "cloud error" });
+
+      const file = {
+        id: uid(),
+        userId: user.id,
+        name: req.file.originalname,
+        path,
+        url: result.secure_url,
+        size: req.file.size,
+        createdAt: Date.now(),
+      };
+
+      if (!files.has(user.id)) files.set(user.id, []);
+      files.get(user.id).push(file);
+
+      res.json(file);
+    }
+  );
+
+  bufferStream.pipe(uploadStream);
+});
+
+// LIST FILES
 app.get("/parse", (req, res) => {
-  const userId = getUserId(req);
-  if (!userId) return res.status(401).json({ error: "Unauthorized" });
+  const user = getUser(req);
+  if (!user) return res.status(401).json({ error: "unauthorized" });
 
   const path = req.query.path || "/";
+  const userFiles = files.get(user.id) || [];
 
-  const files = fileDB.get(userId) || [];
-
-  const filtered = files.filter(f => f.path === path);
-
-  res.json(filtered);
+  res.json(userFiles.filter(f => f.path === path));
 });
 
+// DOWNLOAD
 app.get("/file", async (req, res) => {
-  const userId = getUserId(req);
-  if (!userId) return res.status(401).send("Unauthorized");
+  const user = getUser(req);
+  if (!user) return res.status(401).send("unauthorized");
 
-  const { id } = req.query;
+  const id = req.query.id;
 
-  const files = fileDB.get(userId) || [];
-  const file = files.find(f => f.id === id);
+  const userFiles = files.get(user.id) || [];
+  const file = userFiles.find(f => f.id === id);
 
-  if (!file) return res.status(404).send("Not found");
+  if (!file) return res.status(404).send("not found");
 
   const fetch = (await import("node-fetch")).default;
-  const response = await fetch(file.url);
-
-  if (!response.ok) return res.status(500).send("Cloud error");
+  const r = await fetch(file.url);
 
   res.setHeader("Content-Disposition", `attachment; filename="${file.name}"`);
-  res.setHeader("Content-Type", "application/octet-stream");
-
-  response.body.pipe(res);
+  r.body.pipe(res);
 });
 
-const publicDB = new Map(); // publicId -> file
+// DELETE
+app.delete("/file", (req, res) => {
+  const user = getUser(req);
+  if (!user) return res.status(401).json({ error: "unauthorized" });
+
+  const id = req.query.id;
+
+  let userFiles = files.get(user.id) || [];
+  userFiles = userFiles.filter(f => f.id !== id);
+
+  files.set(user.id, userFiles);
+
+  res.json({ ok: true });
+});
+
+// MOVE
+app.post("/move", (req, res) => {
+  const user = getUser(req);
+  if (!user) return res.status(401).json({ error: "unauthorized" });
+
+  const { fileId, newPath } = req.body;
+
+  const userFiles = files.get(user.id) || [];
+
+  const file = userFiles.find(f => f.id === fileId);
+  if (!file) return res.status(404).json({ error: "not found" });
+
+  file.path = newPath;
+
+  res.json({ ok: true });
+});
+
+// RENAME
+app.post("/rename", (req, res) => {
+  const user = getUser(req);
+  if (!user) return res.status(401).json({ error: "unauthorized" });
+
+  const { id, newName } = req.body;
+
+  const userFiles = files.get(user.id) || [];
+  const file = userFiles.find(f => f.id === id);
+
+  if (!file) return res.status(404).json({ error: "not found" });
+
+  file.name = newName;
+
+  res.json({ ok: true });
+});
+
+// ===============================
+// FOLDERS
+// ===============================
+
+app.post("/folder/create", (req, res) => {
+  const user = getUser(req);
+  if (!user) return res.status(401).json({ error: "unauthorized" });
+
+  const { name, parentPath } = req.body;
+
+  const folder = {
+    id: uid(),
+    name,
+    parentPath: parentPath || "/",
+    userId: user.id,
+  };
+
+  if (!folders.has(user.id)) folders.set(user.id, []);
+  folders.get(user.id).push(folder);
+
+  res.json(folder);
+});
+
+app.get("/folders", (req, res) => {
+  const user = getUser(req);
+  if (!user) return res.status(401).json({ error: "unauthorized" });
+
+  res.json(folders.get(user.id) || []);
+});
+
+// ===============================
+// PUBLIC
+// ===============================
 
 app.post("/publish", (req, res) => {
-  const userId = getUserId(req);
-  if (!userId) return res.status(401).json({ error: "Unauthorized" });
+  const user = getUser(req);
+  if (!user) return res.status(401).json({ error: "unauthorized" });
 
-  const { path } = req.query;
+  const { fileId } = req.body;
 
-  const files = fileDB.get(userId) || [];
-  const file = files.find(f => f.path === path);
+  const userFiles = files.get(user.id) || [];
+  const file = userFiles.find(f => f.id === fileId);
 
-  if (!file) return res.status(404).json({ error: "Not found" });
+  if (!file) return res.status(404).json({ error: "not found" });
 
-  const publicId = crypto.randomUUID();
+  const id = uid();
+  publicFiles.set(id, file);
 
-  publicDB.set(publicId, file);
-
-  res.json({ id: publicId });
+  res.json({ id });
 });
 
-app.get("/checkpublickid", (req, res) => {
-  const file = publicDB.get(req.query.id);
+app.get("/public/list", (req, res) => {
+  res.json([...publicFiles.entries()].map(([id, f]) => ({ id, ...f })));
+});
 
-  if (!file) return res.status(404).json({ error: "Invalid public id" });
+app.get("/checkpublic", (req, res) => {
+  const file = publicFiles.get(req.query.id);
+  if (!file) return res.status(404).json({ error: "invalid" });
 
   res.json(file);
 });
 
-app.get("/getStorage", (req, res) => {
-  const userId = getUserId(req);
-  if (!userId) return res.status(401).json({ error: "Unauthorized" });
+// ===============================
+// STORAGE
+// ===============================
 
-  const files = fileDB.get(userId) || [];
+app.get("/storage", (req, res) => {
+  const user = getUser(req);
+  if (!user) return res.status(401).json({ error: "unauthorized" });
 
-  const used = files.reduce((sum, f) => sum + (f.size || 0), 0);
+  const userFiles = files.get(user.id) || [];
+
+  const used = userFiles.reduce((a, b) => a + (b.size || 0), 0);
 
   res.json({
     used,
     limit: 2 * 1024 * 1024 * 1024,
-    files: files.sort((a, b) => b.size - a.size),
+    files: userFiles.sort((a, b) => b.size - a.size),
   });
 });
 
