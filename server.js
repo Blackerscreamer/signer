@@ -1017,14 +1017,13 @@ app.get("/parse", (req, res) => {
 
   // PUBLIC VIEW
   if (type === "public") {
-    const publicFiles = [...publicFilesMap.values?.() || []]; // falls Map
+  const publicFilesList = [...publicFiles.values()];
 
-    return res.json({
-      files: publicFiles.filter(f => f.publicId),
-      folders: [],
-    });
-  }
-
+  return res.json({
+    files: publicFilesList.filter(f => f.publicId),
+    folders: [],
+  });
+}
   // PRIVATE VIEW
   const filteredFiles = userFiles.filter(
     f => (f.path || "/") === path
@@ -1146,13 +1145,65 @@ app.delete("/file", (req, res) => {
   if (!user) return res.status(401).json({ error: "unauthorized" });
 
   const id = req.query.id;
+  const type = req.query.type || "file";
 
-  let userFiles = files.get(user.user) || [];
-  userFiles = userFiles.filter(f => f.id !== id);
+  // =====================
+  // DELETE FILE
+  // =====================
+  if (type === "file") {
+    let userFiles = files.get(user.user) || [];
+    userFiles = userFiles.filter(f => f.id !== id);
 
-  files.set(user.user, userFiles);
+    files.set(user.user, userFiles);
 
-  res.json({ ok: true });
+    return res.json({ ok: true, type: "file" });
+  }
+
+  // =====================
+  // DELETE FOLDER
+  // =====================
+  if (type === "folder") {
+    let userFolders = folders.get(user.user) || [];
+
+    // folder finden
+    const folder = userFolders.find(f => f.id === id);
+    if (!folder) {
+      return res.status(404).json({ error: "folder not found" });
+    }
+
+    const folderPath =
+      folder.parentPath === "/"
+        ? `/${folder.name}`
+        : `${folder.parentPath}/${folder.name}`;
+
+    // 1. delete folder itself
+    userFolders = userFolders.filter(f => f.id !== id);
+
+    // 2. delete subfolders
+    userFolders = userFolders.filter(f => {
+      const fp =
+        f.parentPath === "/"
+          ? `/${f.name}`
+          : `${f.parentPath}/${f.name}`;
+
+      return !fp.startsWith(folderPath);
+    });
+
+    folders.set(user.user, userFolders);
+
+    // 3. delete files inside folder + subfolders
+    let userFiles = files.get(user.user) || [];
+
+    userFiles = userFiles.filter(f => {
+      return !f.path.startsWith(folderPath);
+    });
+
+    files.set(user.user, userFiles);
+
+    return res.json({ ok: true, type: "folder" });
+  }
+
+  return res.status(400).json({ error: "invalid type" });
 });
 
 // ===============================
