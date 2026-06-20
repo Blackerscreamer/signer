@@ -1084,19 +1084,13 @@ app.get("/checkpublickid", (req, res) => {
   const { id } = req.query;
 
   if (!id) {
-    return res.status(400).json({
-      ok: false,
-      error: "missing id",
-    });
+    return res.status(400).json({ ok: false, error: "missing id" });
   }
 
   const file = publicFiles.get(id);
 
   if (!file) {
-    return res.status(404).json({
-      ok: false,
-      error: "invalid public id",
-    });
+    return res.status(404).json({ ok: false, error: "invalid public id" });
   }
 
   res.json({
@@ -1167,7 +1161,7 @@ app.post("/unpublish", (req, res) => {
   const user = getUser(req);
   if (!user) return res.status(401).json({ error: "unauthorized" });
 
-  const { publicId } = req.body;
+  const publicId = req.body.publicId || req.body.id;
 
   const file = publicFiles.get(publicId);
 
@@ -1175,7 +1169,6 @@ app.post("/unpublish", (req, res) => {
     return res.status(404).json({ error: "not found" });
   }
 
-  // optional safety check: nur owner darf unpublishen
   if (file.owner !== user.user) {
     return res.status(403).json({ error: "forbidden" });
   }
@@ -1257,39 +1250,58 @@ app.post("/publish", (req, res) => {
   if (!user) return res.status(401).json({ error: "unauthorized" });
 
   const { fileId } = req.body;
-  
+
   const userFiles = files.get(user.user) || [];
   const file = userFiles.find(f => f.id === fileId);
-  
+
   if (!file) return res.status(404).json({ error: "not found" });
-  if ([...publicFiles.values()].some(f => f.id === fileId)) {
-  return res.status(409).json({ error: "already published" });
-}
-  // IMPORTANT: clone file (prevents stale reference bugs)
+
+  // prevent duplicates
+  const already = [...publicFiles.values()].find(p => p.fileId === fileId);
+  if (already) {
+    return res.json({
+      id: already.publicId,
+      url: `/public/share/${already.publicId}`,
+    });
+  }
+
   const publicId = uid();
 
   const publicFile = {
-    ...file,
     publicId,
-    publishedAt: Date.now(),
+    fileId: file.id,
     owner: user.user,
+    name: file.name,
+    url: file.url,
+    size: file.size,
+    path: file.path,
+    createdAt: file.createdAt,
+    publishedAt: Date.now(),
   };
 
   publicFiles.set(publicId, publicFile);
 
-  res.json({
+  return res.json({
     id: publicId,
     url: `/public/share/${publicId}`,
   });
 });
 
 app.get("/public/list", (req, res) => {
-  res.json(
-    [...publicFiles.entries()].map(([id, file]) => ({
-      id,
-      ...file,
-    }))
-  );
+  const list = [...publicFiles.values()];
+
+  res.json({
+    items: list.map(item => ({
+      publicId: item.publicId,
+      fileId: item.fileId,
+      name: item.name,
+      url: item.url,
+      size: item.size,
+      path: item.path,
+      owner: item.owner,
+      publishedAt: item.publishedAt,
+    })),
+  });
 });
 
 app.get("/checkpublic", (req, res) => {
