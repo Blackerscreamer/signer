@@ -38,11 +38,14 @@ function uid() {
 }
 
 function getUser(req) {
-  const token = req.headers.authorization;
-  if (!token) return null;
+  const auth = req.headers.authorization;
+  if (!auth) return null;
+
+  const token = auth.replace("Bearer ", "");
 
   try {
-    return jwt.verify(token, "supersecret");
+    const data = jwt.verify(token, "supersecret");
+    return data;
   } catch {
     return null;
   }
@@ -869,26 +872,36 @@ app.post("/api/save-saveNewUser-user", async (req, res) => {
 
 // _________________ GEEDS CLOUD ___________________
 
+let userData = {
+  username: "geedsadmin",
+  password: "geeds123",
+};
+
 // LOGIN
 app.get("/login", (req, res) => {
   const { user, pass } = req.query;
 
-  if (!user || !pass) return res.status(400).json({ error: "missing" });
+  if (!user || !pass) {
+    return res.status(400).json({ error: "missing" });
+  }
 
-  const userId = crypto.createHash("sha256").update(user).digest("hex");
+  // FIX: hardcoded single user
+if (user !== userData.username || pass !== userData.password) {
+  return res.status(401).json({ error: "invalid credentials" });
+}
 
   const deviceId = uid();
 
   const token = jwt.sign(
-    { id: userId, user, deviceId },
+    { user: "geedsadmin", deviceId },
     "supersecret",
     { expiresIn: "7d" }
   );
 
-  sessions.set(token, { userId, deviceId, createdAt: Date.now() });
+  sessions.set(token, { user: "geedsadmin", deviceId, createdAt: Date.now() });
 
-  if (!devices.has(userId)) devices.set(userId, []);
-  devices.get(userId).push({
+  if (!devices.has("geedsadmin")) devices.set("geedsadmin", []);
+  devices.get("geedsadmin").push({
     deviceId,
     ip: req.ip,
     lastSeen: Date.now(),
@@ -897,6 +910,39 @@ app.get("/login", (req, res) => {
   res.json({ key: token, session: token });
 });
 
+app.post("/changeUsername", (req, res) => {
+  const user = getUser(req);
+  if (!user) return res.status(401).json({ error: "unauthorized" });
+
+  const { newUsername } = req.body;
+
+  if (!newUsername || newUsername.length < 3) {
+    return res.status(400).json({ error: "invalid username" });
+  }
+
+  userData.username = newUsername;
+
+  res.json({ ok: true, username: newUsername });
+});
+
+app.post("/changePassword", (req, res) => {
+  const user = getUser(req);
+  if (!user) return res.status(401).json({ error: "unauthorized" });
+
+  const { oldPassword, newPassword } = req.body;
+
+  if (oldPassword !== userData.password) {
+    return res.status(403).json({ error: "wrong password" });
+  }
+
+  if (!newPassword || newPassword.length < 4) {
+    return res.status(400).json({ error: "weak password" });
+  }
+
+  userData.password = newPassword;
+
+  res.json({ ok: true });
+});
 // ME
 app.get("/me", (req, res) => {
   const token = req.query.key;
@@ -912,10 +958,27 @@ app.get("/me", (req, res) => {
 
 // LOGOUT
 app.post("/logout", (req, res) => {
-  const user = getUser(req);
-  if (!user) return res.status(401).json({ error: "unauthorized" });
+  const auth = req.headers.authorization;
+  if (!auth) return res.status(401).json({ error: "unauthorized" });
 
-  sessions.delete(req.headers.authorization);
+  const token = auth.replace("Bearer ", "");
+
+  let user;
+  try {
+    user = jwt.verify(token, "supersecret");
+  } catch {
+    return res.status(401).json({ error: "invalid token" });
+  }
+
+  // remove session
+  sessions.delete(token);
+
+  // remove device
+  const list = devices.get(user.user) || [];
+  devices.set(
+    user.user,
+    list.filter(d => d.deviceId !== user.deviceId)
+  );
 
   res.json({ ok: true });
 });
