@@ -1054,6 +1054,47 @@ app.get("/parse", (req, res) => {
   });
 });
 
+app.get("/download/:id", async (req, res) => {
+  try {
+    const user = getUser(req);
+    if (!user) return res.status(401).json({ error: "unauthorized" });
+
+    const userFiles = files.get(user.user) || [];
+    const file = userFiles.find(f => f.id === req.params.id);
+
+    if (!file) {
+      return res.status(404).json({ error: "file not found" });
+    }
+
+    const fetch = (await import("node-fetch")).default;
+    const upstream = await fetch(file.url);
+
+    if (!upstream.ok) {
+      throw new Error("Cloudinary fetch fehlgeschlagen");
+    }
+
+    // 🧠 Name sauber bauen
+    const baseName = file.name.replace(/\.[^/.]+$/, "");
+    const ext = file.name.split(".").pop() || "pdf";
+    const filename = `${baseName}.${ext}`;
+
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="${filename}"`
+    );
+
+    res.setHeader(
+      "Content-Type",
+      file.mime || "application/octet-stream"
+    );
+
+    upstream.body.pipe(res);
+  } catch (err) {
+    console.error("Download-Fehler:", err);
+    res.status(500).json({ error: "internal error" });
+  }
+});
+
 // ===============================
 // PUBLISH SYSTEM (FIXED)
 // ===============================
