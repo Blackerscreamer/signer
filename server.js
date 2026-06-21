@@ -1048,19 +1048,26 @@ app.get("/parse", (req, res) => {
 
   // PUBLIC VIEW
   if (type === "public") {
-    const allFiles = [];
-  
-    for (const userFiles of files.values()) {
-      for (const f of userFiles) {
-        if (f.publicId) allFiles.push(f);
-      }
-    }
-  
-    return res.json({
-      files: allFiles,
-      folders: [],
-    });
+  const publicFilesList = [];
+  const publicFoldersList = [];
+
+  for (const userFiles of files.values()) {
+    publicFilesList.push(
+      ...userFiles.filter(f => f.publicId)
+    );
   }
+
+  for (const userFolders of folders.values()) {
+    publicFoldersList.push(
+      ...userFolders.filter(f => f.publicId)
+    );
+  }
+
+  return res.json({
+    files: publicFilesList,
+    folders: publicFoldersList
+  });
+}
   // PRIVATE VIEW
   const filteredFiles = userFiles.filter(
     f => (f.path || "/") === path
@@ -1162,36 +1169,77 @@ app.post("/publish", (req, res) => {
   });
 });
 
+app.post("/publishfolder", (req, res) => {
+  const user = getUser(req);
+  if (!user) return res.status(401).json({ error: "unauthorized" });
+
+  const { folderId } = req.body;
+
+  const userFolders = folders.get(user.user) || [];
+  const folder = userFolders.find(f => f.id === folderId);
+
+  if (!folder) {
+    return res.status(404).json({ error: "folder not found" });
+  }
+
+  if (folder.publicId) {
+    return res.json({
+      id: folder.publicId,
+      type: "folder",
+      url: `/public/share/${folder.publicId}`
+    });
+  }
+
+  folder.publicId = uid();
+
+  res.json({
+    id: folder.publicId,
+    type: "folder",
+    url: `/public/share/${folder.publicId}`
+  });
+});
+
 // ===============================
 // UNPUBLISH
 // ===============================
 app.post("/unpublish", (req, res) => {
   const user = getUser(req);
-  if (!user) return res.status(401).json({ error: "unauthorized" });
+  if (!user) {
+    return res.status(401).json({ error: "unauthorized" });
+  }
 
   const raw = req.body.publicId || req.body.id;
 
   const publicId =
-    typeof raw === "string" ? raw : raw?.publicId;
+    typeof raw === "string"
+      ? raw
+      : raw?.publicId;
 
-
+  // Dateien prüfen
   const userFiles = files.get(user.user) || [];
 
-  const file = userFiles.find(f =>
-    String(f.publicId) === String(publicId)
+  const file = userFiles.find(
+    f => String(f.publicId) === String(publicId)
   );
 
-  if (!file) {
-    console.log("NOT FOUND - DEBUG DUMP:", {
-      publicId,
-      userFiles
-    });
-    return res.status(404).json({ error: "not found" });
+  if (file) {
+    file.publicId = null;
+    return res.json({ ok: true, type: "file" });
   }
 
-  file.publicId = null;
+  // Ordner prüfen
+  const userFolders = folders.get(user.user) || [];
 
-  res.json({ ok: true });
+  const folder = userFolders.find(
+    f => String(f.publicId) === String(publicId)
+  );
+
+  if (folder) {
+    folder.publicId = null;
+    return res.json({ ok: true, type: "folder" });
+  }
+
+  return res.status(404).json({ error: "not found" });
 });
 
 // ===============================
@@ -1211,6 +1259,16 @@ app.get("/checkpublic", (req, res) => {
       return res.json(file);
     }
   }
+  for (const userFolders of folders.values()) {
+  const folder = userFolders.find(f => f.publicId === id);
+
+  if (folder) {
+    return res.json({
+      ...folder,
+      type: "folder"
+    });
+  }
+}
 
   res.status(404).json({ error: "not found" });
 });
@@ -1337,6 +1395,7 @@ app.post("/newFolder", (req, res) => {
     parentPath: parentPath || "/",
     user: user.user,
     createdAt: Date.now(),
+    publicId: null
   };
 
   if (!folders.has(user.user)) folders.set(user.user, []);
