@@ -1245,6 +1245,35 @@ app.post("/unpublish", (req, res) => {
 // ===============================
 // PUBLIC CHECK
 // ===============================
+function buildFolderTree(folderPath, userFiles, userFolders) {
+  const filesInFolder = userFiles.filter(
+    f => (f.path || "/") === folderPath
+  );
+
+  const childFolders = userFolders
+    .filter(f => f.parentPath === folderPath)
+    .map(folder => {
+      const childPath =
+        folder.parentPath === "/"
+          ? `/${folder.name}`
+          : `${folder.parentPath}/${folder.name}`;
+
+      return {
+        ...folder,
+        children: buildFolderTree(
+          childPath,
+          userFiles,
+          userFolders
+        )
+      };
+    });
+
+  return {
+    files: filesInFolder,
+    folders: childFolders
+  };
+}
+
 app.get("/checkpublic", (req, res) => {
   const { id } = req.query;
 
@@ -1252,23 +1281,48 @@ app.get("/checkpublic", (req, res) => {
     return res.status(400).json({ error: "missing id" });
   }
 
+  // Dateien prüfen
   for (const userFiles of files.values()) {
     const file = userFiles.find(f => f.publicId === id);
 
     if (file) {
-      return res.json(file);
+      return res.json({
+        type: "file",
+        ...file
+      });
     }
   }
-  for (const userFolders of folders.values()) {
-  const folder = userFolders.find(f => f.publicId === id);
 
-  if (folder) {
+  // Ordner prüfen
+  for (const [username, userFolders] of folders.entries()) {
+    const folder = userFolders.find(
+      f => f.publicId === id
+    );
+
+    if (!folder) continue;
+
+    const userFiles = files.get(username) || [];
+
+    const folderPath =
+      folder.parentPath === "/"
+        ? `/${folder.name}`
+        : `${folder.parentPath}/${folder.name}`;
+
+    const tree = buildFolderTree(
+      folderPath,
+      userFiles,
+      userFolders
+    );
+
     return res.json({
+      type: "folder",
       ...folder,
-      type: "folder"
+      ...tree
     });
   }
-}
+
+  res.status(404).json({ error: "not found" });
+});
 
   res.status(404).json({ error: "not found" });
 });
