@@ -1324,8 +1324,7 @@ app.get("/checkpublic", (req, res) => {
   res.status(404).json({ error: "not found" });
 });
 
-  res.status(404).json({ error: "not found" });
-});
+
 
 // ===============================
 // DELETE FILE
