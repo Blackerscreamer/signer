@@ -1048,37 +1048,36 @@ app.post("/newuploadfield", (req, res) => {
   const user = getUser(req);
   if (!user) return res.status(401).json({ error: "unauthorized" });
 
-  const { name } = req.query; // or req.body.name
+  const { name } = req.body || req.query;
   if (!name || typeof name !== "string" || name.trim() === "") {
     return res.status(400).json({ error: "Name is required" });
   }
 
   const folderNameClean = name.trim();
 
-  // Create folder in user's drive
+  const publicId = uid();
+
   const folder = {
     id: uid(),
     name: folderNameClean,
-    parentPath: "/", // or allow custom path via body
+    parentPath: "/",
     user: user.user,
     createdAt: Date.now(),
-    publicId: uid(), // main public identifier
+    publicId: publicId,
     isUploadField: true,
+    activated: true,           // ← neu
   };
 
   if (!folders.has(user.user)) folders.set(user.user, []);
   folders.get(user.user).push(folder);
 
-  const publicId = folder.publicId;
-
-  // Store upload field metadata
   uploadFields.set(publicId, {
     folder,
-    useKeys: new Map(), // temp keys for uploads
+    useKeys: new Map(),
   });
 
-  const fieldLink = `/public/upload/${publicId}`;   // frontend upload page
-  const bucketLink = `/public/share/${publicId}`;   // public bucket view
+  const fieldLink = `/public/upload/${publicId}`;
+  const bucketLink = `/public/share/${publicId}`;
 
   res.json({
     ok: true,
@@ -1086,12 +1085,55 @@ app.post("/newuploadfield", (req, res) => {
     fieldLink,
     bucketLink,
     name: folderNameClean,
+    activated: true
   });
 });
 
+// ================================
+// ACTIVATE / DEACTIVATE UPLOAD FIELD
+// ================================
+app.get("/activate", (req, res) => {
+  const user = getUser(req);
+  if (!user) return res.status(401).json({ error: "unauthorized" });
+
+  const { publicId } = req.query;
+  if (!publicId) return res.status(400).json({ error: "publicId required" });
+
+  const fieldData = uploadFields.get(publicId);
+  if (!fieldData) return res.status(404).json({ error: "Upload field not found" });
+
+  // Nur Besitzer darf ändern
+  if (fieldData.folder.user !== user.user) {
+    return res.status(403).json({ error: "forbidden" });
+  }
+
+  fieldData.folder.activated = true;
+  res.json({ ok: true, activated: true, message: "Upload field activated" });
+});
+
+app.get("/deactivate", (req, res) => {
+  const user = getUser(req);
+  if (!user) return res.status(401).json({ error: "unauthorized" });
+
+  const { publicId } = req.query;
+  if (!publicId) return res.status(400).json({ error: "publicId required" });
+
+  const fieldData = uploadFields.get(publicId);
+  if (!fieldData) return res.status(404).json({ error: "Upload field not found" });
+
+  if (fieldData.folder.user !== user.user) {
+    return res.status(403).json({ error: "forbidden" });
+  }
+
+  fieldData.folder.activated = false;
+  res.json({ ok: true, activated: false, message: "Upload field deactivated" });
+});
 
 // ===============================
 // PARSE (PRIVATE + PUBLIC)
+// ===============================
+// ===============================
+// PARSE (PRIVATE + PUBLIC) - UPDATED
 // ===============================
 app.get("/parse", (req, res) => {
   const user = getUser(req);
@@ -1110,34 +1152,37 @@ app.get("/parse", (req, res) => {
     const publicFilesList = [];
     const publicFoldersList = [];
 
-    // Regular published files
+    // 1. Öffentlich freigegebene Dateien
     for (const allFiles of files.values()) {
       publicFilesList.push(
         ...allFiles.filter(f => f.publicId)
       );
     }
 
-    // Regular published folders + Upload Fields
+    // 2. Öffentlich freigegebene Ordner + Upload Fields
     for (const [owner, allFolders] of folders.entries()) {
       for (const folder of allFolders) {
         if (!folder.publicId) continue;
 
-        const folderData = { ...folder };
+        const folderPath = folder.parentPath === "/" 
+          ? `/${folder.name}` 
+          : `${folder.parentPath}/${folder.name}`;
 
-        // Mark upload fields clearly
+        const filesInFolder = files.get(owner)?.filter(f => f.path === folderPath) || [];
+
+        const folderData = { 
+          ...folder,
+          fileCount: filesInFolder.length 
+        };
+
+        // Upload Field spezifische Infos
         if (folder.isUploadField) {
           folderData.isUploadField = true;
+          folderData.activated = folder.activated !== false; // default true
           
-          // Optional: attach current file count for public overview
-          const folderPath = folder.parentPath === "/" 
-            ? `/${folder.name}` 
-            : `${folder.parentPath}/${folder.name}`;
-          
-          const filesInBucket = files.get(owner)?.filter(f => 
-            f.path === folderPath
-          ) || [];
-          
-          folderData.fileCount = filesInBucket.length;
+          // Optional: Links für Frontend
+          folderData.fieldLink = `/public/upload/${folder.publicId}`;
+          folderData.bucketLink = `/public/share/${folder.publicId}`;
         }
 
         publicFoldersList.push(folderData);
@@ -1151,7 +1196,7 @@ app.get("/parse", (req, res) => {
   }
 
   // ========================
-  // PRIVATE VIEW (unchanged)
+  // PRIVATE VIEW (unverändert)
   // ========================
   const filteredFiles = userFiles.filter(
     f => (f.path || "/") === path
@@ -1180,6 +1225,7 @@ app.get("/parse", (req, res) => {
     folders: filteredFolders,
   });
 });
+
 
 app.get("/download/:id", async (req, res) => {
   try {
@@ -1426,8 +1472,11 @@ app.get("/checkpublic", (req, res) => {
 // ================================
 // FIELD UPLOAD (public, key-protected)
 // ================================
+// ================================
+// FIELD UPLOAD (public, key-protected)
+// ================================
 app.post("/fieldUpload", upload.single("file"), async (req, res) => {
-  const { id, key } = req.body; // publicId of upload field + temp key
+  const { id, key } = req.body;
 
   if (!id || !key) {
     return res.status(400).json({ error: "id and key required" });
@@ -1438,25 +1487,28 @@ app.post("/fieldUpload", upload.single("file"), async (req, res) => {
     return res.status(404).json({ error: "Upload field not found" });
   }
 
+  // ← NEU: Deaktiviert-Prüfung
+  if (fieldData.folder.activated === false) {
+    return res.status(403).json({ error: "Upload field is deactivated" });
+  }
+
   const expiresAt = fieldData.useKeys.get(key);
   if (!expiresAt || expiresAt < Date.now()) {
     fieldData.useKeys.delete(key);
     return res.status(403).json({ error: "Invalid or expired key" });
   }
 
-  // Consume the key (one-time)
   fieldData.useKeys.delete(key);
 
   if (!req.file) {
     return res.status(400).json({ error: "No file received" });
   }
 
-  const user = fieldData.folder.user; // owner of the bucket
+  const user = fieldData.folder.user;
   const folderPath = fieldData.folder.parentPath === "/"
     ? `/${fieldData.folder.name}`
     : `${fieldData.folder.parentPath}/${fieldData.folder.name}`;
 
-  // Upload to Cloudinary in the correct folder
   const bufferStream = new stream.PassThrough();
   bufferStream.end(req.file.buffer);
 
@@ -1481,7 +1533,7 @@ app.post("/fieldUpload", upload.single("file"), async (req, res) => {
         cloudId: result.public_id,
         size: req.file.size,
         createdAt: Date.now(),
-        publicId: null, // files inside upload field are not individually published
+        publicId: null,
       };
 
       if (!files.has(user)) files.set(user, []);
@@ -1490,11 +1542,7 @@ app.post("/fieldUpload", upload.single("file"), async (req, res) => {
       res.json({
         ok: true,
         message: "File uploaded successfully",
-        file: {
-          name: newFile.name,
-          size: newFile.size,
-          createdAt: newFile.createdAt
-        }
+        file: { name: newFile.name, size: newFile.size }
       });
     }
   );
