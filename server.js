@@ -31,13 +31,6 @@ const folders = new Map();
 const publicFiles = new Map();
 const uploadFields = new Map(); // publicId -> { folder, useKeys: Map<key, expiresAt> }
 
-const { createPrizeChecker } = require("./prize-checker.js");
-
-(async () => {
-  const prize = createPrizeChecker();
-  await prize.ready();
-  prize.mount(app, "/prize");
-})();
 // ===============================
 // HELPERS
 // ===============================
