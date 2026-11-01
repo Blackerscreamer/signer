@@ -1,12 +1,9 @@
-// prize-checker.js – in sich geschlossen, keine Globals, keine Seiteneffekte beim Import.
+// prize-checker.js – CommonJS, in sich geschlossen, keine Globals.
 // Mounten:  app.use("/prize", createPrizeChecker().router)
-// oder standalone:  node prize-checker.js
-import express from "express";
-import fs from "node:fs/promises";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
+// Standalone:  node prize-checker.js
+const express = require("express");
+const fs = require("node:fs/promises");
+const path = require("node:path");
 
 const DEFAULTS = {
   mountPath: "/prize",
@@ -28,7 +25,7 @@ const DEFAULTS = {
   autoStart: false
 };
 
-export function createPrizeChecker(options = {}) {
+function createPrizeChecker(options = {}) {
   const cfg = { ...DEFAULTS, ...options };
 
   // ---------- Zustand (gekapselt) ----------
@@ -42,8 +39,6 @@ export function createPrizeChecker(options = {}) {
   let generation = 0;
   let backoff = 0;
   let destroyed = false;
-
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
 
   // ---------- Persistenz ----------
   async function save() {
@@ -140,7 +135,7 @@ export function createPrizeChecker(options = {}) {
     if (cfg.maxAttempts && state.attempts >= cfg.maxAttempts) return finish();
 
     const outcome = await attemptOnce();
-    if (gen !== generation || destroyed) return;      // zwischenzeitlich gestoppt/resettet
+    if (gen !== generation || destroyed) return;
     if (outcome === "stop") return finish();
 
     schedule((backoff || cfg.intervalMs) + Math.random() * cfg.jitterMs);
@@ -235,17 +230,21 @@ export function createPrizeChecker(options = {}) {
   return api;
 }
 
+module.exports = { createPrizeChecker };
+
 // ---------- Standalone-Betrieb ----------
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const PORT = Number(process.env.PORT || 3000);
-  const app = express();
-  const checker = createPrizeChecker({ mountPath: "/" });
-  await checker.ready();
-  app.use("/", checker.router);
-  app.listen(PORT, () => console.log(`http://localhost:${PORT}`));
+if (require.main === module) {
+  (async () => {
+    const PORT = Number(process.env.PORT || 3000);
+    const app = express();
+    const checker = createPrizeChecker({ mountPath: "/" });
+    await checker.ready();
+    app.use("/", checker.router);
+    app.listen(PORT, () => console.log(`http://localhost:${PORT}`));
+  })();
 }
 
-// ---------- Frontend (kompakt, alles mit pc- prefixed, keine body-Styles) ----------
+// ---------- Frontend (gescoped mit pc-) ----------
 const PAGE = `<!doctype html>
 <html lang="de"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -280,7 +279,7 @@ const PAGE = `<!doctype html>
 <div class="pc-root">
   <div class="pc-card">
     <h1 class="pc-h">Prize Checker</h1>
-    <p class="pc-sub">Läuft, bis die Antwort nicht mehr &bdquo;rivet&ldquo; ist.</p>
+    <p class="pc-sub">Laeuft, bis die Antwort nicht mehr &bdquo;rivet&ldquo; ist.</p>
     <div class="pc-status" id="pc-status">Verbinde&hellip;</div>
     <div class="pc-count"><b id="pc-attempts">0</b><span>Versuche</span></div>
     <div class="pc-meta" id="pc-meta"></div>
