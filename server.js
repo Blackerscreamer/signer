@@ -11,7 +11,7 @@ const cloudinary = require("cloudinary").v2;
 const stream = require("stream");
 const path = require("path");
 const jwt = require("jsonwebtoken");
-const priceChecker = require('./priceChecker');
+const priceChecker = require('./pricechecker.js');
 
 const app = express();
 const upload = multer({ storage: multer.memoryStorage() });
