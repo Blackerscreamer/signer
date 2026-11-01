@@ -31,12 +31,13 @@ const folders = new Map();
 const publicFiles = new Map();
 const uploadFields = new Map(); // publicId -> { folder, useKeys: Map<key, expiresAt> }
 
-import { createPrizeChecker } from "./prize-checker.js";
+const { createPrizeChecker } = require("./prize-checker.js");
 
-const prize = createPrizeChecker();
-await prize.ready();          // lädt stateFile, startet bei autoStart:true
-prize.mount(app, "/prize");   // fertig: /prize, /prize/checkprize, /prize/start …
-
+(async () => {
+  const prize = createPrizeChecker();
+  await prize.ready();
+  prize.mount(app, "/prize");
+})();
 // ===============================
 // HELPERS
 // ===============================
