@@ -8,7 +8,7 @@ const path = require("node:path");
 const DEFAULTS = {
   mountPath: "/prize",
   targetUrl: "https://radio.mcdonalds.de/api/game/result",
-  username: "blackerscreamer@gmail.com",
+  username: "cjanus@gmx.de",
   answers: [
     { questionId: "i-kissed-a-girl", variantId: "i-kissed-a-girl-1", optionId: "2008" },
     { questionId: "traum",          variantId: "traum-2",          optionId: "elstner" },
