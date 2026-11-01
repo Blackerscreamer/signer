@@ -65,81 +65,648 @@ app.get('/api/game-status', (req, res) => {
 
 // 2. Frontend-Route (Dashboard zur Überprüfung)
 app.get('/game-dashboard', (req, res) => {
-  res.send(`<!DOCTYPE html>
+  res.send(`
+<!DOCTYPE html>
 <html lang="de">
 <head>
     <meta charset="UTF-8">
-    <title>McDonald's Bot Monitor</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#ffffff">
+    <title>Game Monitor | McDonald's</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+
     <style>
-        body { font-family: system-ui, sans-serif; background: #121212; color: #e0e0e0; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }
-        .card { background: #1e1e1e; padding: 2.5rem; border-radius: 16px; box-shadow: 0 10px 30px rgba(0,0,0,0.6); width: 380px; text-align: center; border: 1px solid #333; }
-        h1 { font-size: 1.4rem; margin-bottom: 1.5rem; color: #ffc72c; }
-        .stat { margin: 1.2rem 0; font-size: 1rem; color: #aaa; }
-        .badge { display: inline-block; padding: 0.4rem 1rem; border-radius: 20px; font-weight: bold; margin-top: 0.5rem; }
-        .running { background: #d32f2f; color: white; animation: pulse 2s infinite; }
-        .won { background: #2e7d32; color: white; }
-        .number { font-size: 2.2rem; font-weight: bold; color: #fff; margin-top: 0.2rem; }
-        @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.6; } 100% { opacity: 1; } }
+        :root {
+            --yellow: #ffbc0d;
+            --red: #db0007;
+            --black: #292929;
+            --dark: #1b1b1b;
+            --grey: #f5f5f5;
+            --muted: #727272;
+            --green: #16834a;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Roboto', Arial, sans-serif;
+            color: var(--black);
+            background: white;
+            min-height: 100vh;
+        }
+
+        .topbar {
+            height: 42px;
+            background: #292929;
+            color: white;
+            display: flex;
+            align-items: center;
+            padding: 0 7%;
+            font-size: 12px;
+            font-weight: 500;
+            justify-content: space-between;
+        }
+
+        .topbar-right {
+            display: flex;
+            gap: 25px;
+            opacity: .85;
+        }
+
+        .navbar {
+            height: 92px;
+            display: flex;
+            align-items: center;
+            padding: 0 7%;
+            justify-content: space-between;
+            border-bottom: 1px solid #eee;
+            background: white;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 17px;
+        }
+
+        .arches {
+            width: 43px;
+            height: 52px;
+            color: var(--yellow);
+        }
+
+        .brand-name {
+            font-size: 22px;
+            font-weight: 900;
+            letter-spacing: -1px;
+        }
+
+        .brand-name span {
+            display: block;
+            font-size: 10px;
+            font-weight: 600;
+            letter-spacing: 1.4px;
+            color: var(--muted);
+            margin-top: 3px;
+        }
+
+        .nav-links {
+            display: flex;
+            gap: 35px;
+            align-items: center;
+            font-size: 14px;
+            font-weight: 700;
+        }
+
+        .nav-links a {
+            color: var(--black);
+            text-decoration: none;
+        }
+
+        .nav-links a:hover {
+            color: var(--red);
+        }
+
+        .nav-button {
+            background: var(--yellow);
+            padding: 14px 23px;
+            border-radius: 5px;
+            font-weight: 700;
+            font-size: 14px;
+        }
+
+        main {
+            max-width: 1120px;
+            margin: 0 auto;
+            padding: 65px 25px 90px;
+        }
+
+        .breadcrumb {
+            font-size: 12px;
+            color: var(--muted);
+            margin-bottom: 35px;
+        }
+
+        .hero {
+            margin-bottom: 42px;
+        }
+
+        .eyebrow {
+            color: var(--red);
+            font-size: 12px;
+            font-weight: 800;
+            letter-spacing: 1.5px;
+            text-transform: uppercase;
+            margin-bottom: 13px;
+        }
+
+        h1 {
+            font-size: clamp(36px, 5vw, 53px);
+            font-weight: 900;
+            letter-spacing: -2px;
+            line-height: 1.05;
+            margin-bottom: 15px;
+        }
+
+        .hero p {
+            color: var(--muted);
+            font-size: 16px;
+            line-height: 1.6;
+        }
+
+        .dashboard {
+            border: 1px solid #e9e9e9;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 5px 25px rgba(0,0,0,.045);
+        }
+
+        .dashboard-header {
+            padding: 24px 30px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border-bottom: 1px solid #eee;
+        }
+
+        .dashboard-title {
+            font-size: 17px;
+            font-weight: 800;
+        }
+
+        .dashboard-subtitle {
+            font-size: 12px;
+            color: var(--muted);
+            margin-top: 5px;
+        }
+
+        .live-indicator {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 12px;
+            font-weight: 700;
+            color: var(--green);
+        }
+
+        .live-dot {
+            width: 8px;
+            height: 8px;
+            background: var(--green);
+            border-radius: 50%;
+            animation: pulse 1.8s infinite;
+        }
+
+        .status-section {
+            padding: 32px 30px;
+            background: #fafafa;
+        }
+
+        .status-label {
+            font-size: 12px;
+            font-weight: 700;
+            color: var(--muted);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 14px;
+        }
+
+        .status-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 15px;
+        }
+
+        .status-text {
+            font-size: 25px;
+            font-weight: 900;
+            letter-spacing: -.6px;
+        }
+
+        .badge {
+            padding: 10px 17px;
+            border-radius: 5px;
+            font-size: 12px;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: .5px;
+            background: #e8e8e8;
+            color: #555;
+        }
+
+        .badge.running {
+            background: #fff0c2;
+            color: #865b00;
+        }
+
+        .badge.won {
+            background: #d9f3e4;
+            color: #08753c;
+        }
+
+        .badge.stopped {
+            background: #eee;
+            color: #555;
+        }
+
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+        }
+
+        .stat-card {
+            padding: 35px 30px;
+            border-right: 1px solid #eee;
+            min-height: 155px;
+        }
+
+        .stat-card:last-child {
+            border-right: none;
+        }
+
+        .stat-label {
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--muted);
+            margin-bottom: 18px;
+        }
+
+        .stat-number {
+            font-size: 39px;
+            font-weight: 900;
+            letter-spacing: -1.5px;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .stat-card.loss .stat-number {
+            color: var(--red);
+        }
+
+        .stat-card.success .stat-number {
+            color: var(--green);
+        }
+
+        .prize-section {
+            display: none;
+            padding: 28px 30px;
+            background: #fff9e9;
+            border-top: 1px solid #f3e2b7;
+        }
+
+        .prize-title {
+            font-size: 12px;
+            color: #8a6400;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 8px;
+        }
+
+        .prize-value {
+            font-size: 25px;
+            font-weight: 900;
+        }
+
+        .footer-info {
+            padding: 22px 30px;
+            border-top: 1px solid #eee;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+            font-size: 12px;
+            color: var(--muted);
+        }
+
+        .footer-info strong {
+            color: var(--black);
+        }
+
+        .footer {
+            background: #292929;
+            color: white;
+            padding: 40px 7%;
+        }
+
+        .footer-inner {
+            max-width: 1120px;
+            margin: auto;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 20px;
+        }
+
+        .footer-brand {
+            font-size: 14px;
+            font-weight: 800;
+        }
+
+        .footer-note {
+            font-size: 11px;
+            color: #aaa;
+            margin-top: 7px;
+        }
+
+        .footer-links {
+            display: flex;
+            gap: 24px;
+            font-size: 12px;
+            color: #ddd;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: .35; }
+        }
+
+        @media (max-width: 700px) {
+            .topbar {
+                padding: 0 20px;
+            }
+
+            .topbar-right {
+                display: none;
+            }
+
+            .navbar {
+                height: 75px;
+                padding: 0 20px;
+            }
+
+            .nav-links {
+                gap: 12px;
+                font-size: 12px;
+            }
+
+            .nav-links a:not(.nav-button) {
+                display: none;
+            }
+
+            main {
+                padding: 42px 18px 65px;
+            }
+
+            h1 {
+                letter-spacing: -1.5px;
+            }
+
+            .dashboard-header,
+            .status-section,
+            .footer-info {
+                padding-left: 20px;
+                padding-right: 20px;
+            }
+
+            .stats {
+                grid-template-columns: 1fr;
+            }
+
+            .stat-card {
+                min-height: auto;
+                padding: 23px 20px;
+                border-right: none;
+                border-bottom: 1px solid #eee;
+            }
+
+            .stat-card:last-child {
+                border-bottom: none;
+            }
+
+            .stat-number {
+                font-size: 34px;
+            }
+
+            .status-text {
+                font-size: 21px;
+            }
+
+            .footer {
+                padding: 35px 20px;
+            }
+        }
     </style>
 </head>
+
 <body>
-    <div class="card">
-        <h1>McDonald's Bot Monitor</h1>
-        <div class="stat">
-            Status<br>
-            <span id="statusBadge" class="badge running">Lädt...</span>
+
+    <div class="topbar">
+        <span>Deutschland</span>
+        <div class="topbar-right">
+            <span>McDonald's Fan-Projekt</span>
+            <span>Game Monitor</span>
         </div>
-        <div class="stat">
-            Gesamte Versuche<br>
-            <div id="attempts" class="number">0</div>
-        </div>
-        <div class="stat">
-            Kassierte Nieten (Rivet)<br>
-            <div id="losses" class="number" style="color: #ff5252;">0</div>
-        </div>
-        <div class="stat" id="prizeContainer" style="display:none;">
-            <span style="color: #69f0ae; font-size: 1.2rem; font-weight: bold;" id="prizeText">-</span>
-        </div>
-        <div class="stat" style="font-size: 0.75rem; color: #666; margin-top: 1.5rem;" id="lastTime">Letzter Check: -</div>
     </div>
 
+    <header class="navbar">
+        <div class="brand">
+            <svg class="arches" viewBox="0 0 100 110" fill="none">
+                <path d="M5 105 C5 20 25 5 50 105 C75 5 95 20 95 105"
+                    stroke="currentColor" stroke-width="12"
+                    stroke-linecap="round"/>
+            </svg>
+            <div class="brand-name">
+                GAME MONITOR
+                <span>LIVE STATISTICS</span>
+            </div>
+        </div>
+
+        <nav class="nav-links">
+            <a href="#dashboard">Übersicht</a>
+            <a href="#statistics">Statistiken</a>
+            <span class="nav-button">LIVE MONITOR</span>
+        </nav>
+    </header>
+
+    <main>
+        <div class="breadcrumb">
+            Startseite &nbsp; / &nbsp; Game Monitor
+        </div>
+
+        <section class="hero">
+            <div class="eyebrow">GAME MONITORING</div>
+            <h1>Dein Spiel.<br>Deine Statistiken.</h1>
+            <p>
+                Verfolge den aktuellen Spielstatus und alle wichtigen
+                Statistiken in Echtzeit.
+            </p>
+        </section>
+
+        <section class="dashboard" id="dashboard">
+
+            <div class="dashboard-header">
+                <div>
+                    <div class="dashboard-title">Spielübersicht</div>
+                    <div class="dashboard-subtitle">
+                        Automatische Statusaktualisierung
+                    </div>
+                </div>
+
+                <div class="live-indicator">
+                    <span class="live-dot"></span>
+                    LIVE
+                </div>
+            </div>
+
+            <div class="status-section">
+                <div class="status-label">Aktueller Spielstatus</div>
+
+                <div class="status-row">
+                    <div class="status-text" id="statusText">
+                        System wird geladen
+                    </div>
+
+                    <span id="statusBadge" class="badge">
+                        VERBINDUNG...
+                    </span>
+                </div>
+            </div>
+
+            <div class="stats" id="statistics">
+
+                <div class="stat-card">
+                    <div class="stat-label">Gesamte Versuche</div>
+                    <div class="stat-number" id="attempts">0</div>
+                </div>
+
+                <div class="stat-card loss">
+                    <div class="stat-label">Nieten (Rivet)</div>
+                    <div class="stat-number" id="losses">0</div>
+                </div>
+
+                <div class="stat-card success">
+                    <div class="stat-label">Erfolge</div>
+                    <div class="stat-number" id="wins">0</div>
+                </div>
+
+            </div>
+
+            <div class="prize-section" id="prizeContainer">
+                <div class="prize-title">Gewinn registriert</div>
+                <div class="prize-value" id="prizeText">-</div>
+            </div>
+
+            <div class="footer-info">
+                <span>Letzte Aktualisierung: <strong id="lastTime">-</strong></span>
+                <span>Aktualisierung alle 2 Sekunden</span>
+            </div>
+
+        </section>
+    </main>
+
+    <footer class="footer">
+        <div class="footer-inner">
+            <div>
+                <div class="footer-brand">GAME MONITOR</div>
+                <div class="footer-note">
+                    Inoffizielles, unabhängiges Fan-Projekt.
+                    Nicht mit McDonald's verbunden.
+                </div>
+            </div>
+
+            <div class="footer-links">
+                <span>Dashboard</span>
+                <span>Statistiken</span>
+                <span>Live-Status</span>
+            </div>
+        </div>
+    </footer>
+
     <script>
+        const $ = id => document.getElementById(id);
+
+        let previousWon = false;
+
         async function updateStatus() {
             try {
-                const res = await fetch('/api/game-status');
+                const res = await fetch('/api/game-status', {
+                    cache: 'no-store'
+                });
+
+                if (!res.ok) {
+                    throw new Error('HTTP ' + res.status);
+                }
+
                 const data = await res.json();
-                
-                document.getElementById('attempts').innerText = data.attempts;
-                document.getElementById('losses').innerText = data.losses;
-                
-                const badge = document.getElementById('statusBadge');
+
+                $('attempts').textContent =
+                    Number(data.attempts || 0).toLocaleString('de-DE');
+
+                $('losses').textContent =
+                    Number(data.losses || 0).toLocaleString('de-DE');
+
+                $('wins').textContent =
+                    Math.max(0, Number(data.attempts || 0) -
+                    Number(data.losses || 0)).toLocaleString('de-DE');
+
+                const badge = $('statusBadge');
+                const statusText = $('statusText');
+
                 if (data.won) {
                     badge.className = 'badge won';
-                    badge.innerText = 'GEWONNEN! 🎉';
-                    document.getElementById('prizeContainer').style.display = 'block';
-                    document.getElementById('prizeText').innerText = 'Gewinn: ' + data.prize;
+                    badge.textContent = 'GEWONNEN';
+
+                    statusText.textContent = 'Gewinn erzielt!';
+
+                    $('prizeContainer').style.display = 'block';
+                    $('prizeText').textContent =
+                        data.prize || 'Gewinn registriert';
+
                 } else if (data.running) {
                     badge.className = 'badge running';
-                    badge.innerText = 'Läuft aktiv...';
+                    badge.textContent = 'AKTIV';
+
+                    statusText.textContent = 'Spiel läuft aktiv';
+
+                    $('prizeContainer').style.display = 'none';
+
                 } else {
-                    badge.className = 'badge';
-                    badge.style.background = '#555';
-                    badge.innerText = 'Gestoppt';
+                    badge.className = 'badge stopped';
+                    badge.textContent = 'GESTOPPT';
+
+                    statusText.textContent = 'Spiel ist gestoppt';
+
+                    $('prizeContainer').style.display = 'none';
                 }
 
                 if (data.lastAttemptTime) {
-                    document.getElementById('lastTime').innerText = 'Letzter Check: ' + new Date(data.lastAttemptTime).toLocaleTimeString();
+                    $('lastTime').textContent =
+                        new Date(data.lastAttemptTime).toLocaleTimeString(
+                            'de-DE'
+                        );
+                } else {
+                    $('lastTime').textContent = 'Noch keine Versuche';
                 }
-            } catch (e) {
-                console.error("Fehler beim Abrufen des Status:", e);
+
+                previousWon = !!data.won;
+
+            } catch (error) {
+                $('statusBadge').className = 'badge stopped';
+                $('statusBadge').textContent = 'VERBINDUNG FEHLERHAFT';
+                $('statusText').textContent = 'Server nicht erreichbar';
+
+                console.error('Statusfehler:', error);
             }
         }
 
-        setInterval(updateStatus, 2000);
         updateStatus();
+        setInterval(updateStatus, 2000);
     </script>
+
 </body>
-</html>`);
+</html>
+`);
 });
 app.post("/geeds/api/checkout", async (req, res) => {
   try {
