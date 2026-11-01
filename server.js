@@ -11,6 +11,7 @@ const cloudinary = require("cloudinary").v2;
 const stream = require("stream");
 const path = require("path");
 const jwt = require("jsonwebtoken");
+const priceChecker = require('./priceChecker');
 
 const app = express();
 const upload = multer({ storage: multer.memoryStorage() });
@@ -57,6 +58,89 @@ function getUser(req) {
     return null;
   }
 }
+// 1. API-Route, um den aktuellen Status abzufragen
+app.get('/api/game-status', (req, res) => {
+  res.json(priceChecker.getState());
+});
+
+// 2. Frontend-Route (Dashboard zur Überprüfung)
+app.get('/game-dashboard', (req, res) => {
+  res.send(`<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <title>McDonald's Bot Monitor</title>
+    <style>
+        body { font-family: system-ui, sans-serif; background: #121212; color: #e0e0e0; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }
+        .card { background: #1e1e1e; padding: 2.5rem; border-radius: 16px; box-shadow: 0 10px 30px rgba(0,0,0,0.6); width: 380px; text-align: center; border: 1px solid #333; }
+        h1 { font-size: 1.4rem; margin-bottom: 1.5rem; color: #ffc72c; }
+        .stat { margin: 1.2rem 0; font-size: 1rem; color: #aaa; }
+        .badge { display: inline-block; padding: 0.4rem 1rem; border-radius: 20px; font-weight: bold; margin-top: 0.5rem; }
+        .running { background: #d32f2f; color: white; animation: pulse 2s infinite; }
+        .won { background: #2e7d32; color: white; }
+        .number { font-size: 2.2rem; font-weight: bold; color: #fff; margin-top: 0.2rem; }
+        @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.6; } 100% { opacity: 1; } }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <h1>McDonald's Bot Monitor</h1>
+        <div class="stat">
+            Status<br>
+            <span id="statusBadge" class="badge running">Lädt...</span>
+        </div>
+        <div class="stat">
+            Gesamte Versuche<br>
+            <div id="attempts" class="number">0</div>
+        </div>
+        <div class="stat">
+            Kassierte Nieten (Rivet)<br>
+            <div id="losses" class="number" style="color: #ff5252;">0</div>
+        </div>
+        <div class="stat" id="prizeContainer" style="display:none;">
+            <span style="color: #69f0ae; font-size: 1.2rem; font-weight: bold;" id="prizeText">-</span>
+        </div>
+        <div class="stat" style="font-size: 0.75rem; color: #666; margin-top: 1.5rem;" id="lastTime">Letzter Check: -</div>
+    </div>
+
+    <script>
+        async function updateStatus() {
+            try {
+                const res = await fetch('/api/game-status');
+                const data = await res.json();
+                
+                document.getElementById('attempts').innerText = data.attempts;
+                document.getElementById('losses').innerText = data.losses;
+                
+                const badge = document.getElementById('statusBadge');
+                if (data.won) {
+                    badge.className = 'badge won';
+                    badge.innerText = 'GEWONNEN! 🎉';
+                    document.getElementById('prizeContainer').style.display = 'block';
+                    document.getElementById('prizeText').innerText = 'Gewinn: ' + data.prize;
+                } else if (data.running) {
+                    badge.className = 'badge running';
+                    badge.innerText = 'Läuft aktiv...';
+                } else {
+                    badge.className = 'badge';
+                    badge.style.background = '#555';
+                    badge.innerText = 'Gestoppt';
+                }
+
+                if (data.lastAttemptTime) {
+                    document.getElementById('lastTime').innerText = 'Letzter Check: ' + new Date(data.lastAttemptTime).toLocaleTimeString();
+                }
+            } catch (e) {
+                console.error("Fehler beim Abrufen des Status:", e);
+            }
+        }
+
+        setInterval(updateStatus, 2000);
+        updateStatus();
+    </script>
+</body>
+</html>`);
+});
 app.post("/geeds/api/checkout", async (req, res) => {
   try {
     const { items } = req.body;
