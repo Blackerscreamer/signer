@@ -1227,12 +1227,22 @@ app.get("/parse", (req, res) => {
 });
 
 
+// ===============================
+// DOWNLOAD (öffentlich, keine Auth nötig)
+// ===============================
 app.get("/download/:id", async (req, res) => {
   try {
-    const user = getUser(req);
-    if (!user) return res.status(401).json({ error: "unauthorized" });
-    const userFiles = files.get(user.user) || [];
-    const file = userFiles.find(f => f.id === req.params.id);
+    const fileId = req.params.id;
+    let file = null;
+
+    // Über alle User suchen (hauptsächlich geedsadmin)
+    for (const userFiles of files.values()) {
+      const found = userFiles.find(f => f.id === fileId);
+      if (found) {
+        file = found;
+        break;
+      }
+    }
 
     if (!file) {
       return res.status(404).json({ error: "file not found" });
@@ -1245,7 +1255,6 @@ app.get("/download/:id", async (req, res) => {
       throw new Error("Cloudinary fetch fehlgeschlagen");
     }
 
-    // 🧠 Name sauber bauen
     const baseName = file.name.replace(/\.[^/.]+$/, "");
     const ext = file.name.split(".").pop() || "pdf";
     const filename = `${baseName}.${ext}`;
