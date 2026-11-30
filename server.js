@@ -1229,8 +1229,6 @@ app.get("/parse", (req, res) => {
 
 app.get("/download/:id", async (req, res) => {
   try {
-    const user = getUser(req);
-    if (!user) return res.status(401).json({ error: "unauthorized" });
 
     const userFiles = files.get(user.user) || [];
     const file = userFiles.find(f => f.id === req.params.id);
